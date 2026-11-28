@@ -86,6 +86,21 @@ namespace IndoorNavigation.Adapters.Placeholders
             CornersMarked = 0;
         }
 
+        /// <summary>1c: the position set on the map.</summary>
+        public bool SetPosition(PlanPose pose)
+        {
+            FixingDoor = null;
+            CornersMarked = 0;
+            TryingMap = false;
+            Pose = pose;
+            if (State != PositionState.Found) SetState(PositionState.Found);
+            PoseChanged?.Invoke(Pose);
+            return true;
+        }
+
+        /// <summary>The Editor has no camera permission to lose; the developer panel can pretend it is off.</summary>
+        public bool CameraDenied { get; set; }
+
         /// <summary>"Position found": the room was recognised at the current pose.</summary>
         public void SetFound()
         {

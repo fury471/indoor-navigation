@@ -190,10 +190,12 @@ namespace IndoorNavigation.App
             // 3. The screens: one presenter per screen code (screen index in the blueprint).
             VisualElement root = document.rootVisualElement;
             var host = new ScreenHost(session);
+            host.AttachToast(root.Q<VisualElement>("app"));
             host.Add(ScreenCodes.ChooseBuilding, new BuildingSearchPresenter(ScreenElement(root, "V1"), session));
             host.Add(ScreenCodes.GettingData, new DownloadingPresenter(ScreenElement(root, "V3"), session));
             host.Add(ScreenCodes.Locate, new LocatePresenter(ScreenElement(root, "1"), session));
             host.Add(ScreenCodes.MarkDoor, new MarkDoorPresenter(ScreenElement(root, "1b"), session));
+            host.Add(ScreenCodes.SetOnMap, new SetOnMapPresenter(ScreenElement(root, "1c"), session));
             host.Add(ScreenCodes.Ask, new AskPresenter(ScreenElement(root, "2"), session));
             host.Add(ScreenCodes.Clarify, new ClarifyPresenter(ScreenElement(root, "3"), session));
             host.Add(ScreenCodes.Suggestions, new SuggestionsPresenter(ScreenElement(root, "4"), session));
@@ -203,7 +205,7 @@ namespace IndoorNavigation.App
             host.Add(ScreenCodes.OtherFloor, mapPresenter);
             PinLookup pin = overlay == null ? null : (PinLookup)overlay.TryGetPinViewport;
             host.Add(ScreenCodes.ArGuidance, new NavigateArPresenter(ScreenElement(root, "A"), session, pin));
-            host.Add(ScreenCodes.Arrived, new ArrivedPresenter(ScreenElement(root, "G"), session));
+            host.Add(ScreenCodes.Arrived, new ArrivedPresenter(ScreenElement(root, "G"), session, path => LoadPhoto(packageFolder, path)));
 
             // D · the 3D miniature, drawn by its own camera into a texture (decision record 8).
             var miniature = new GameObject("Miniature").AddComponent<MiniatureRenderer>();
@@ -285,8 +287,10 @@ namespace IndoorNavigation.App
             bool found = session.PositionState == PositionState.Found && alignment != null;
             if (found && session.Route != null && session.Screen == ScreenCodes.ArGuidance && !session.AwaitingFloorChange)
             {
-                ArGuidanceFrame guidance = ArGuidance.Plan(session.Route, session.NextNodeIndex, session.Pose, session.Venue?.PlanOf(session.Pose.Floor), session.Tuning);
+                ArGuidanceFrame guidance = ArGuidance.Plan(
+                    session.Route, session.NextNodeIndex, session.Pose, session.Venue?.PlanOf(session.Pose.Floor), session.Tuning, session.Steps);
                 overlay.ShowPath(alignment, guidance.Points, guidance.MetresToDestination, guidance.ReachesDestination, guidance.PinAt);
+                overlay.ShowTurn(alignment, guidance.TurnAt, TurnSignDegrees(guidance.Turn), IsRightTurn(guidance.Turn));
             }
             else
             {
@@ -409,6 +413,37 @@ namespace IndoorNavigation.App
             if (File.Exists(Path.Combine(copied, "manifest.json"))) return copied;
             string ikdc = Path.Combine(Application.streamingAssetsPath, "IKDC");
             return File.Exists(Path.Combine(ikdc, "manifest.json")) ? ikdc : Path.Combine(Application.streamingAssetsPath, "SamplePackage");
+        }
+
+        /// <summary>How far the AR turn sign's arrow bends for a step (slight 45, turn 90, sharp 135, around 180).</summary>
+        private static double TurnSignDegrees(Manoeuvre turn)
+        {
+            if (turn == null) return 0;
+            switch (turn.Kind)
+            {
+                case ManoeuvreKind.SlightLeft:
+                case ManoeuvreKind.SlightRight: return 45;
+                case ManoeuvreKind.SharpLeft:
+                case ManoeuvreKind.SharpRight: return 135;
+                case ManoeuvreKind.TurnAround: return 180;
+                default: return 90;
+            }
+        }
+
+        private static bool IsRightTurn(Manoeuvre turn) =>
+            turn != null && (turn.Kind == ManoeuvreKind.SlightRight || turn.Kind == ManoeuvreKind.Right || turn.Kind == ManoeuvreKind.SharpRight);
+
+        /// <summary>
+        /// G: a place's photo from the package folder. Only paths inside the folder are read, so a
+        /// catalogue entry cannot point the app at another file.
+        /// </summary>
+        private static Texture2D LoadPhoto(string packageFolder, string relativePath)
+        {
+            string root = Path.GetFullPath(packageFolder);
+            string full = Path.GetFullPath(Path.Combine(root, relativePath));
+            if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !File.Exists(full)) return null;
+            var texture = new Texture2D(2, 2);
+            return texture.LoadImage(File.ReadAllBytes(full)) ? texture : null;
         }
 
         /// <summary>Whether the package in this folder is IKDC's, for the Editor's placeholder start and doors.</summary>

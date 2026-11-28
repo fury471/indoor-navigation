@@ -13,6 +13,7 @@ namespace IndoorNavigation.UI.Screens
     /// </summary>
     public sealed class NavigateMapPresenter : ScreenPresenter
     {
+        private readonly NavigationIcon stepIcon = new NavigationIcon("right");
         private readonly Label instruction;
         private readonly Label instructionDetail;
         private readonly Button stepsButton;
@@ -64,7 +65,7 @@ namespace IndoorNavigation.UI.Screens
             map.EnableInteraction(Session.SetViewInteraction);
             panels = new NavigationPanels(root, session);
             controls = new MapControls(root, session, panels, map.Recentre);
-            instructionIcon.Add(new NavigationIcon("turn"));
+            instructionIcon.Add(stepIcon);
             warningIcon.Add(new NavigationIcon("warning", NavigationIcon.Warning));
             Find<VisualElement>("floors-icon").Add(new NavigationIcon("floors", NavigationIcon.Muted));
             Find<VisualElement>("destination-icon").Add(new PinIcon());
@@ -106,6 +107,7 @@ namespace IndoorNavigation.UI.Screens
             }
 
             (string title, string detail) = Wording.Instruction(Session);
+            stepIcon.Kind = Wording.InstructionIcon(Session);
             bool lost = Session.PositionState != PositionState.Found;
             bool otherFloor = Session.View.FloorShown != Session.UserFloor;
             // Screen C: while another floor is on screen, its own card replaces the instruction card,
@@ -136,6 +138,7 @@ namespace IndoorNavigation.UI.Screens
             destination.text = Session.Destination.Name;
             double metres = RouteProgress.RemainingMetres(Session.Route, Session.NextNodeIndex, Session.Pose);
             remaining.text = Wording.Where(Session.Venue, Session.Destination) + " · " + Wording.Minutes(metres) + " · " + Wording.Metres(metres);
+            map.Tuning = Session.Tuning;
             map.Show(
                 Session.Venue, Session.Route, Session.View.FloorShown,
                 lost ? Session.LastKnownPose : Session.Pose,

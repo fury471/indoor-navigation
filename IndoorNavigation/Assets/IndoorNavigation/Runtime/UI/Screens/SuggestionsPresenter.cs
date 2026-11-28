@@ -27,7 +27,21 @@ namespace IndoorNavigation.UI.Screens
             refineButton.clicked += () => RunAsync(Session.RefineAsync());
             Find<Button>("edit").clicked += Session.EditSearch;
             browseButton.clicked += () => Session.BrowsePlaces();
+            // 4d · Show on map, and 4b · Browse the map (6): the same places as pins (build 23).
+            showOnMap = new Button(Session.ShowPlacesOnMap) { text = "Show on map" };
+            showOnMap.AddToClassList("button");
+            refineButton.parent.Insert(refineButton.parent.IndexOf(refineButton), showOnMap);
+            browseMap = new Button(Session.ChoosePlaceOnMap) { text = "Browse the map" };
+            browseMap.AddToClassList("button");
+            browseButton.parent.Insert(browseButton.parent.IndexOf(browseButton) + 1, browseMap);
+            report = new ReportSheet(root, session);
+            placeMap = new PlaceMap(root, session, report);
         }
+
+        private readonly Button showOnMap;
+        private readonly Button browseMap;
+        private readonly ReportSheet report;
+        private readonly PlaceMap placeMap;
 
         public override void Render()
         {
@@ -37,6 +51,9 @@ namespace IndoorNavigation.UI.Screens
             SetVisible(noMatch, none);
             SetVisible(browseButton, none);
             SetVisible(refineButton, !none);
+            SetVisible(showOnMap, !none);
+            SetVisible(browseMap, none);
+            placeMap.Render();
             noMatchText.text = Session.Answer?.Text ?? "";
             if (renderedAnswer == Session.Answer)
             {

@@ -24,7 +24,9 @@ namespace IndoorNavigation.Adapters.Data
             {
                 var markers = new List<MarkerInfo>();
                 foreach (MarkerDto marker in area.markers ?? Array.Empty<MarkerDto>()) markers.Add(new MarkerInfo(marker.id, marker.x, marker.z));
-                areas.Add(new AreaInfo(area.id, area.floor, area.name, markers));
+                var doors = new List<DoorName>();
+                foreach (DoorNameDto door in area.doors ?? Array.Empty<DoorNameDto>()) doors.Add(new DoorName(door.id, door.name, door.room, door.offer));
+                areas.Add(new AreaInfo(area.id, area.floor, area.name, markers, doors));
             }
 
             var files = new List<PackageFile>();
@@ -46,7 +48,7 @@ namespace IndoorNavigation.Adapters.Data
             {
                 places.Add(new Place(
                     p.id, ParsePlaceKind(p.kind, p.id), p.name, Empty(p.type), p.floor, Empty(p.parent),
-                    Empty(p.approachNode), p.keywords, Empty(p.hint), Empty(p.description), Empty(p.@checked)));
+                    Empty(p.approachNode), p.keywords, Empty(p.hint), Empty(p.description), Empty(p.@checked), Empty(p.photo)));
             }
 
             GraphDto graph = Parse<GraphDto>(graphJson, "graph.json");
@@ -204,7 +206,13 @@ namespace IndoorNavigation.Adapters.Data
 
     [Serializable] internal sealed class FloorDto { public int number; public string name; }
 
-    [Serializable] internal sealed class AreaDto { public string id; public int floor; public string name; public MarkerDto[] markers; }
+    [Serializable] internal sealed class AreaDto { public string id; public int floor; public string name; public MarkerDto[] markers; public DoorNameDto[] doors; }
+
+    /// <summary>
+    /// One named door of an area (package 1.6.2). JsonUtility cannot tell a missing bool from false,
+    /// so the package writes "offer" for every door; a door with "offer": false is not offered.
+    /// </summary>
+    [Serializable] internal sealed class DoorNameDto { public string id; public string name; public bool room; public bool offer = true; }
 
     [Serializable] internal sealed class MarkerDto { public string id; public double x; public double z; }
 

@@ -6,23 +6,23 @@ It is the project of the course MAMN41 (UX/XR) at Lund University, built in Unit
 
 Owner: Fury (fury471). Licence: MIT.
 
-## Status on 25 Nov 2026
+## Status on 28 Nov 2026
 
 | Part | State |
 |---|---|
 | Walking skeleton: ten visitor screens, the session statechart, route planner, sample two-floor package, developer panel | Done; device-tested 26 Oct |
-| Visitor screens against the October blueprint | Build 20, which carries build 19's changes, tested on the iPhone on 21 Nov: the 2D plan style is kept; the route start, 3D view, colours and floor change needed fixing. Build 21 (the route planned from where you stand, one colour system for the 2D map, a map-style 3D view; decision 16) was tested on the iPhone on 25 Nov: the AR track ran beside the corridor's middle, did not start at the user, did not reroute, and stuck after a relocalisation. Build 22 is in the source: the whole route ahead is matched, the route starts at you, 3 s off the route reroutes, junctions are centred in their corridors and the walls ARKit sees keep the plan in register (decision 17). Unity build and iPhone check pending. See `Docs/blueprint-refinement.md` and `Docs/device-tests.md` |
+| Visitor screens against the October blueprint | Build 22 (the whole route matched, the route from you, reroute after 3 s, corridor centring, wall correction; decision 17) was tested on the iPhone on 28 Nov: the route still bent at junctions out of line, and the instruction card was unfinished. Build 23 is in the source (decision 18): routes straightened between junctions, the line from you straight to where you are going, real turn-by-turn instructions with icons and an AR turn sign, Fix position doors named once each, and the blueprint's remaining screens (0, 0b, 1b, 1c, 4d, 6, 6b, the B4/E2/F/G/H toasts, H, G's photo, V3b). Unity build and iPhone check pending. See `Docs/blueprint-refinement.md` and `Docs/device-tests.md` |
 | Real phone attitude (raise for AR, lower for 2D) | Done; device-tested 26 Oct |
 | Real position from ARKit world maps, aligned to the plan by door corners (decision 7) | Works, but too slow and unreliable on its own (lab visit 1, builds 4–6) |
-| **Where are you?** when the map is slow: mark the door of the room you're in, or of the corridor door you're at (decision 11); Fix position at any time; route ahead drawn in AR | Build 10 (build 9's fixes from build 8, plus inner-room wording) code done; layout checked at iPhone SE and 16 Pro sizes; device test pending |
+| **Where are you?** when the map is slow: mark the door of the room you're in, or of the corridor door you're at (decision 11), or set your position on the map (decision 18); Fix position at any time | Doors named from the package (build 23); device test pending |
 | World-map library on the phone: name, test, continue and delete maps, name doors (developer only) | Builds 4–7 |
 | Live corner anchors while recording and after restoring a map | Build 11 device report: improved alignment, with about 25–30 cm remaining offset after a loop during active recording/Continue; cause not yet established |
 | Check left / Check right during recording and checkpoint testing | Updated 31 Oct export: final paused group has 56 samples at six corners, 14.96–23.87 cm residuals during a user-reported ~20 m walk. Independent building/plan accuracy remains unverified |
 | Pause → checkpoint test → Continue; recording cleanup | Updated log contains 82 paused checks in two checkpoint groups and reloads completing in 12.7, 4.5 and 7.7 s. No post/anchor separation at log precision. Full Unity execution and the remaining device checklist are pending |
-| Floor plan and miniature of the real building | Plans of floors 1–3 in local IKDC package 1.6.1. Floor 1 is from the evacuation drawing (build 17). Floor 2 is from the building's room-booking screen, and floor 3 from its evacuation plan, tidied with Fury's labels. Lifts, stairs S1 and the west-wing stairs (floors 2–3) link the floors. See builds 20–21 in `Docs/device-tests.md` and `Docs/lab-visit-2.md` |
-| Floor changes after a lift or the stairs | Build 21: the barometer notices the new floor and confirms it; screen E ("I'm on floor N") stays as the fallback (decision 16). Device test pending |
+| Floor plan and miniature of the real building | Plans of floors 1–3 in local IKDC package 1.6.2, with all of Fury's labels to 28 Nov (walls, doors, guard rails, the floor 3 printer, door names). Floor 1 is from the evacuation drawing (build 17), floor 2 from the room-booking screen, floor 3 from its evacuation plan. Two checks on site are open: where stairs S1 is entered on floors 2 and 3, and floor 2's lift fronts. See build 23 in `Docs/device-tests.md` |
+| Floor changes after a lift or the stairs | Build 21: the barometer notices the new floor and confirms it; screen E ("I'm on floor N") stays as the fallback (decision 16). Build 23 adds the E2 toast. Device test pending |
 | AR minimap and low-phone recovery | Tappable heading-up minimap and lost-position tips implemented. The uncertainty-based prompt and thresholds in decision 9 still need the low-phone walk |
-| Venue service, natural-language search with an LLM, study set-up | Open |
+| Venue service, natural-language search with an LLM, study set-up | Open. The app's search is local to the building's catalogue (minimum viable product, 28 Nov) |
 
 `Docs/device-tests.md` has every device test, and `Docs/lab-visit-1.md` what we learnt in the lab.
 
@@ -104,7 +104,7 @@ Where to look:
 
 | Document | What it is for |
 |---|---|
-| `Docs/blueprint-refinement.md` | **Current work:** the visitor screens against the blueprint, pass 1 (build 18) and pass 2 (build 19), and what is left |
+| `Docs/blueprint-refinement.md` | **Current work:** the visitor screens against the blueprint, passes 1–3 (builds 18, 19 and 23), and what is left |
 | `Docs/walking-skeleton-guide.md` | Unity set-up of the App scene, the commit order of the skeleton, six lessons |
 | `Docs/real-position-guide.md` | The idea behind world maps and door-corner alignment (part A); parts C and D are history |
 | `Docs/build-15-guide.md` | blueprint-style 2D map with north-up/heading-up and view cone, the drawing as ground truth, the AR track with occlusion and line of sight, and starting from any floor-1 map |
@@ -120,7 +120,7 @@ Where to look:
 | `Docs/lab-visit-2.md` | Lab visit 2 (21 Nov): the floor 2 and 3 maps, how their plans were made and aligned, and package 1.5.0 |
 | `Docs/archive/localisation-experiment.md` | The localisation method and how it is measured |
 | `Docs/device-tests.md` | Every device test, newest last |
-| `Docs/decisions/` | Decision records 1–17 (context, decision, consequences, sources) |
+| `Docs/decisions/` | Decision records 1–18 (context, decision, consequences, sources) |
 | `Tools/scan-to-plan/README.md` | The scan converter, its checks and its limits |
 
 The architecture document, the UI blueprint (38 boards) and the reference log live outside the repo; ask Fury for access. Where they and the repo disagree about the code, the repo wins.
@@ -146,7 +146,7 @@ The architecture document, the UI blueprint (38 boards) and the reference log li
 Short list; the architecture document has the full plan.
 
 1. Run the Continue corner-check comparison (`Docs/archive/continue-corner-check.md`): establish baseline/revisit residuals, then select and validate a correction for the remaining build-11 offset. Earlier build-10 checks in `Docs/archive/build-7-guide.md` part D remain relevant where not yet verified.
-2. Build 22 in Unity and on the iPhone (checklist in `Docs/device-tests.md`): the AR track in the corridor's middle, starting at you, rerouting after 3 s off the route, progress after a fix; then build 21's floor change, 3D gestures and 2D colours again.
-3. The rest of the plan labels (other stairs, the remaining WCs) in the labelling page, then package 1.6.x. Measure the floor-to-floor height (the barometer assumes 4 m).
+2. Build 23 in Unity and on the iPhone (checklist in `Docs/device-tests.md`): straight routes on floor 3 and from the VR lab, the instruction card and AR turn sign, named doors in Fix position, set on the map, choose on map, the toasts; then build 22's rerouting and build 21's floor change again.
+3. On site: where stairs S1 is entered on floors 2 and 3, and whether floor 2's lift fronts really sit 0.5–0.8 m north of floors 1 and 3 (package 1.6.2, decision 18). The rest of the plan labels (other stairs, the remaining WCs), then package 1.6.x. Measure the floor-to-floor height (the barometer assumes 4 m).
 4. Measure the uncertainty-based "raise the phone" prompt (decision 9) and floor height along the ramp.
-5. The venue service, LLM search (RQ2), step wording with landmarks, the measured localisation test (world map versus door fix), the study (tests from 14 Dec), report draft 2.
+5. The venue service, LLM search (RQ2), the measured localisation test (world map versus door fix), the study (tests from 14 Dec), report draft 2.

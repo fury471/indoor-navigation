@@ -10,6 +10,9 @@ namespace IndoorNavigation.Core.Session
 
         /// <summary>Screen 1b: marking the two corners of the chosen door.</summary>
         MarkDoor,
+
+        /// <summary>Screen 1c: setting the position on the map by hand (build 23).</summary>
+        SetOnMap,
     }
 
     /// <summary>
@@ -23,6 +26,7 @@ namespace IndoorNavigation.Core.Session
         public const string GettingData = "V3";
         public const string Locate = "1";
         public const string MarkDoor = "1b";
+        public const string SetOnMap = "1c";
         public const string Ask = "2";
         public const string Clarify = "3";
         public const string Suggestions = "4";
@@ -37,6 +41,7 @@ namespace IndoorNavigation.Core.Session
         {
             bool inBuilding = state != SessionState.ChoosingBuilding && state != SessionState.GettingData;
             if (inBuilding && panel == LocatePanel.MarkDoor) return MarkDoor;
+            if (inBuilding && panel == LocatePanel.SetOnMap) return SetOnMap;
             if (inBuilding && panel == LocatePanel.Locate) return Locate;
 
             switch (state)

@@ -5,6 +5,7 @@ using System.Linq;
 using IndoorNavigation.Adapters.Data;
 using IndoorNavigation.Adapters.Placeholders;
 using IndoorNavigation.Core.Miniature;
+using IndoorNavigation.Core.Positioning;
 using IndoorNavigation.Core.Ports;
 using IndoorNavigation.Core.Routing;
 using IndoorNavigation.Core.Venue;
@@ -15,7 +16,7 @@ namespace IndoorNavigation.Adapters.Tests
 {
     /// <summary>
     /// The IKDC package built into the app (floor 1 demo zone, 31 Oct; floors 2 and 3 from lab visit 2,
-    /// package 1.6.1), read as the app reads it.
+    /// package 1.6.2), read as the app reads it.
     /// Skipped where the package is absent, as in a fresh clone: building data stays out of git.
     /// </summary>
     public sealed class IkdcPackageTests
@@ -209,13 +210,16 @@ namespace IndoorNavigation.Adapters.Tests
         [Test]
         public void FurysLabels_PutStairsS1InItsSpace_AndRouteToTheNewPlaces()
         {
-            // Package 1.6.1: Fury's pins from the plan labelling page (21 Nov 2026).
+            // Package 1.6.1: Fury's pins from the plan labelling page (21 Nov 2026). Package 1.6.2: on floors 2
+            // and 3 the stairwell is ringed by the guard rails Fury drew (28 Nov), so the stairs are reached
+            // at the rail's outside, beside the space.
             VenuePackage venue = Load();
             for (int floor = 1; floor <= 3; floor++)
             {
                 GraphNode stairs = venue.Graph.Node("stairs-" + floor);
                 PlanSpace s1 = venue.PlanOf(floor).Spaces.First(s => s.Kind == PlanSpaceKind.Stairs && s.Name == "Stairs S1");
-                Assert.IsTrue(Polygons.Contains(s1.Outline, stairs.X, stairs.Z), "Stairs S1's node lies in its space on floor " + floor);
+                bool inside = Polygons.Contains(s1.Outline, stairs.X, stairs.Z);
+                Assert.IsTrue(inside || Polygons.DistanceToOutline(s1.Outline, stairs.X, stairs.Z) < 2.5, "Stairs S1's node is at its space on floor " + floor);
             }
 
             // The west-wing stairs (floors 2 and 3 only): the shortest way from room 216 up to 310; step-free goes by lift.
@@ -230,6 +234,21 @@ namespace IndoorNavigation.Adapters.Tests
                 Assert.IsNotNull(p, place);
                 Assert.IsNotNull(RoutePlanner.FindRoute(venue.Graph, "n-vr-lab", venue.ApproachNodeOf(p), new RouteOptions(true)), place + " has a step-free route.");
             }
+        }
+
+        [Test]
+        public void DoorNames_FromThePackage_OfferEachDoorwayOnce()
+        {
+            // Package 1.6.2: Fury named the doors Fix position offers (28 Nov 2026).
+            VenuePackage venue = Load();
+            var doors = new List<DoorInfo>();
+            foreach (AreaInfo area in venue.Manifest.Areas) doors.AddRange(DoorList.FromArea(area));
+            List<DoorInfo> offered = DoorList.Distinct(doors);
+
+            Assert.Less(offered.Count, doors.Count, "The VR lab door and the lift doors are in several maps.");
+            Assert.AreEqual(1, offered.Count(d => d.Label == "VR Lab" && !d.Inside), "Once from the corridor ...");
+            Assert.AreEqual(1, offered.Count(d => d.Label == "VR Lab" && d.Inside), "... and once from inside.");
+            Assert.IsTrue(offered.All(d => d.Label != null), "Every offered door has a name.");
         }
 
         [Test]

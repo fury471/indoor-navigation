@@ -389,3 +389,73 @@ Why each change was made, with sources: decision record 17.
   4. Fix position further along the route: the progress jumps to you, and the map shows the walked part grey.
   5. Lift to another floor and walk away from the lift before the floor is found: the route is planned again from where you are found.
   6. Build 21's checks still hold: floor change by barometer, 3D gestures, 2D colours.
+- Unity result: built and installed by Fury (28 Nov). ZIP SHA-256 and workflow run not recorded here. Device result (28 Nov, iPhone 16 Pro, four screenshots), all addressed in build 23:
+  1. Floor 3 lift lobby: the AR track went straight, then turned sharply left.
+  2. Floor 3 corridor to room 308: the AR track wove towards the right wall and back.
+  3. VR lab: the route went sideways and hooked back; the minimap showed a short stub sideways from the dot.
+  4. The instruction card always read "Walk to the next turn · In 6 m", with the same arrow.
+  - Fury also finished the plan labels (28 Nov): walls, door symbols, the guard rails around stairs S1 on floor 3, the floor 3 printer, and names for the doors Fix position offers.
+
+## Build 23 — straight routes, real instructions, named doors and the rest of the blueprint (28 Nov 2026)
+
+Why each change was made, with sources: decision record 18.
+
+- **Straight routes.** A planned route drops every plain junction that a straight line can skip without crossing a wall or coming closer to one than the route did, up to 0.75 m (`RouteSmoothing`, `NavigationTuning.SmoothingClearanceMetres`). Doors, stairs, lifts and places stay. Log line: `route: 4 nodes (11 before straightening), 44 m, ...`. Offline on package 1.6.2:
+  - floor 3 lifts → 308: 11 → 4 nodes;
+  - VR lab → 308: 22 → 13 nodes.
+- **The line from you.** On the map and in the camera view, the route is drawn from your feet straight to the farthest node ahead you can walk to in a line (`RouteProgress.Join`). Through a wall it starts on the route, as before.
+- **Instruction card.**
+  - The next manoeuvre, with its own icon: slight, turn or sharp, left or right; turn around; a door; stairs up or down; the lift; arrive.
+  - The detail line gives the distance along the route and what to pass: "Now", "In 7 m", "In 30 m, through the door".
+  - The text steps (5c) list the same steps (`Manoeuvres`).
+  - In the camera view a bent arrow stands at the next turn while it is within 15 m and in sight.
+- **Fix position doors.** Only the package's maps, with Fury's names; each doorway once (`DoorList.FromArea`, `DoorList.Distinct`). On IKDC: 15 named doors. Log line: `position: doors offered: 15 of 17 in 7 areas`.
+- **Package 1.6.2** (`floor-plans\floors-2-3\tools\apply_labels_162.py`, from `labels-2026-11-28.json`):
+  - Floor 2: 18 lines removed, 44 walls added. Floor 3: 55 lines removed, 52 walls added.
+  - 7 doors drawn on floor 2 and 9 on floor 3, with door symbols.
+  - The floor 3 printer, by room 308.
+  - Door names for 15 map doors.
+  - Links rebuilt where the new walls cut the old ones: the WC north, room 294, and stairs S1 on floors 2 and 3. Stairs S1 now sits outside the guard rails, 1.3 m and 2.2 m from the pins.
+  - Checks: no route leg crosses a wall except floor 2's two lift doors (see below); every node is reachable; markers equal plan doors on all 7 maps.
+  - **To check on site:**
+    1. Where is stairs S1 entered on floors 2 and 3?
+    2. Floor 2's lift pins and drawn lift fronts are 0.5–0.8 m north of floors 1 and 3; the lift nodes stay stacked.
+- **Remaining blueprint screens:**
+  - 0 Welcome (first start).
+  - 0b Camera access off, with Open Settings and Continue without camera.
+  - 1b Room not recognised.
+  - 1c Set your position on the map: tap where you stand, then a spot ahead, then "I'm here". Log line: `position: position set on the map: ...`.
+  - 4d Show on map, and 6 Choose on map, with 6b details: Route here, Report wrong information.
+  - Toasts for B4 (new directions), E2 (now on floor N), F (position found, after a loss of 2 s or more), G (route ended) and H (report saved).
+  - H Report a problem, kept in the session log: `report: <category> | place <id> | screen <code> | <position> | <text>`.
+  - G shows the place's photo when the package has one.
+  - V3b Use the saved version.
+  - Developer panel: "Camera on/off (0b)" for the Editor.
+- Tests: 385 core EditMode tests pass offline (Mono + Roslyn), 18 more than build 22:
+  - straightening: a zigzag, a corner, doors and floor links, no plan;
+  - the join: a straight line from the user, never past a door, the lead-in behind a wall;
+  - manoeuvres: turn sizes, a door joined to its turn, one step per ride, the metres to the next step;
+  - the AR turn sign;
+  - one-point-and-heading alignment;
+  - door names and de-duplication;
+  - 1c (set, refused, back);
+  - the B4 toast;
+  - V3b (saved version, none on a first download);
+  - choose on map;
+  - a report;
+  - the session's steps.
+
+  Core, UI, Adapters and App compile together offline against the build's Unity 6000.3.24f1 libraries with `UNITY_IOS` defined. Updated in Unity only:
+  - `IkdcPackageTests`: stairs S1 beside its space on floors 2 and 3; door names offered once.
+  - `BlueprintUiTests`: renders 1c and choose-on-map.
+- Build: pending (`final-005`).
+- On the phone, check:
+  1. Floor 3 from the lifts to 308: the AR track runs straight down the corridor, with one gentle bend leaving the lobby; no weave.
+  2. In the VR lab, start a route: the track goes from your feet straight to the door.
+  3. The card shows "Turn right · In 20 m", "Go through the door", "Take the lift to floor 3" and the matching icons; the steps list (tap the card) matches. A turn sign stands at the next corner in AR.
+  4. Fix position: the door list shows the names once each.
+  5. "Room not recognised" after the reminder time; "Set my position on the map", then walk: the dot follows.
+  6. Choose on map from screen 2; Show on map from the suggestions; Report wrong information gives a toast.
+  7. Walk off the route: the toast "New directions from here".
+  8. Ride the lift: "Now on floor 3".
+  9. Turn camera access off in Settings and open the app: screen 0b.

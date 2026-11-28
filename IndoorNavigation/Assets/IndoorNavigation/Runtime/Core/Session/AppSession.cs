@@ -121,6 +121,7 @@ namespace IndoorNavigation.Core.Session
         /// <summary>Which part of finding the position is open, if any.</summary>
         public LocatePanel Panel =>
             position.FixingDoor != null ? LocatePanel.MarkDoor
+            : SettingOnMap && (Relocating || State == SessionState.Locating) ? LocatePanel.SetOnMap
             : Relocating ? LocatePanel.Locate
             : LocatePanel.None;
 
@@ -212,7 +213,36 @@ namespace IndoorNavigation.Core.Session
         public Place Destination { get; private set; }
 
         /// <summary>The planned route, or null when no route meets the options (screen 5b).</summary>
-        public Route Route { get; private set; }
+        public Route Route
+        {
+            get => route;
+            private set
+            {
+                route = value;
+                Steps = value == null ? (IReadOnlyList<Manoeuvre>)Array.Empty<Manoeuvre>() : Manoeuvres.Of(value, Venue == null ? null : (Func<int, FloorPlan>)Venue.PlanOf);
+            }
+        }
+
+        private Route route;
+        private DateTime? lostAt;
+
+        /// <summary>The route's instructions (build 23): turns, doors, floor changes and the arrival, for the card and the text steps.</summary>
+        public IReadOnlyList<Manoeuvre> Steps { get; private set; } = Array.Empty<Manoeuvre>();
+
+        /// <summary>The next instruction ahead of the user, and the metres to it along the route; null without a route.</summary>
+        public Manoeuvre NextStep(out double metres) => Manoeuvres.Upcoming(Steps, Route, NextNodeIndex, Pose, out metres, Tuning);
+
+        /// <summary>The latest short message for a toast (B4, E2, F, G, H), or null.</summary>
+        public SessionNotice? Notice { get; private set; }
+
+        /// <summary>True while <see cref="Notice"/> is recent enough to show.</summary>
+        public bool NoticeShowing => Notice.HasValue && (clock.UtcNow - Notice.Value.At).TotalSeconds < SessionNotice.ShowSeconds;
+
+        private void Announce(NoticeKind kind, string text)
+        {
+            Notice = new SessionNotice(kind, text, clock.UtcNow);
+            Log("notice", kind + ": " + text);
+        }
 
         public bool AvoidStairs { get; private set; }
 
@@ -279,6 +309,16 @@ namespace IndoorNavigation.Core.Session
         public Task RetryDownloadAsync() =>
             State == SessionState.GettingData ? InstallAndLoadAsync() : Task.CompletedTask;
 
+        /// <summary>
+        /// V3b: the version already on this phone when the download or the update check failed before
+        /// anything was loaded; null when there is none, or when it was loading that failed.
+        /// </summary>
+        public string SavedVersion { get; private set; }
+
+        /// <summary>V3b: Use the saved version. Loads what is installed without checking for an update.</summary>
+        public Task UseSavedVersionAsync() =>
+            State == SessionState.GettingData && SavedVersion != null ? InstallAndLoadAsync(useSaved: true) : Task.CompletedTask;
+
         /// <summary>V3: Cancel. Whatever was installed before stays installed.</summary>
         public async Task CancelDownloadAsync()
         {
@@ -304,54 +344,30 @@ namespace IndoorNavigation.Core.Session
             NotifyChanged();
         }
 
-        private async Task InstallAndLoadAsync()
+        private async Task InstallAndLoadAsync(bool useSaved = false)
         {
             downloadCancel?.Dispose();
             downloadCancel = new CancellationTokenSource();
             CancellationToken cancel = downloadCancel.Token;
             DownloadError = null;
+            SavedVersion = null;
             DownloadProgress = 0;
             NotifyChanged();
+            bool loading = false;
 
             try
             {
-                if (Venues.Count == 0)
+                if (useSaved)
                 {
-                    Venues = await directory.ListAsync(cancel);
+                    Log("download", "using the saved version " + repository.InstalledVersion(SelectedVenueId));
+                }
+                else
+                {
+                    await CheckAndInstallAsync(cancel);
                 }
 
-                VenueSummary summary = FindSummary(SelectedVenueId)
-                    ?? throw new InvalidOperationException("This building is not supported any more.");
-                VenueManifest manifest = await directory.GetManifestAsync(summary.Id, summary.LatestVersion, cancel);
-                if (!PackageVersions.IsSchemaSupported(manifest.SchemaVersion))
-                {
-                    throw new InvalidOperationException("This building needs a newer version of the app.");
-                }
-
-                if (PackageVersions.IsNewer(manifest.PackageVersion, repository.InstalledVersion(summary.Id)))
-                {
-                    Log("download", "start " + summary.Id + " " + manifest.PackageVersion);
-                    await repository.InstallAsync(manifest, new DirectProgress(OnDownloadProgress), cancel);
-                }
-
-                VenuePackage package = await repository.LoadAsync(summary.Id, cancel);
-                IReadOnlyList<string> problems = VenueValidator.Validate(package);
-                if (problems.Count > 0)
-                {
-                    foreach (string problem in problems) Log("venue", "invalid: " + problem);
-                    throw new InvalidOperationException("The building data has errors. Please try again later.");
-                }
-
-                Venue = CorridorCentring.Apply(package, Tuning, out CentringResult centred);
-                if (centred.Moved > 0)
-                {
-                    Log("venue", string.Format(CultureInfo.InvariantCulture,
-                        "centred {0} of {1} junctions in their corridors, the largest move {2:F2} m", centred.Moved, centred.Junctions, centred.LargestMetres));
-                }
-
-                DownloadProgress = 1;
-                Log("download", "ready " + package.Id + " " + package.PackageVersion);
-                Fire(SessionTrigger.DataReady);
+                loading = true;
+                await LoadInstalledAsync(cancel);
             }
             catch (OperationCanceledException)
             {
@@ -360,9 +376,56 @@ namespace IndoorNavigation.Core.Session
             catch (Exception e)
             {
                 DownloadError = e.Message;
-                Log("download", "failed: " + e.Message);
+                SavedVersion = loading || SelectedVenueId == null ? null : repository.InstalledVersion(SelectedVenueId);
+                Log("download", "failed: " + e.Message + (SavedVersion == null ? "" : "; saved version " + SavedVersion + " offered"));
                 NotifyChanged();
             }
+        }
+
+        /// <summary>V3: the update check, and the download when the directory has a newer version.</summary>
+        private async Task CheckAndInstallAsync(CancellationToken cancel)
+        {
+            if (Venues.Count == 0)
+            {
+                Venues = await directory.ListAsync(cancel);
+            }
+
+            VenueSummary summary = FindSummary(SelectedVenueId)
+                ?? throw new InvalidOperationException("This building is not supported any more.");
+            VenueManifest manifest = await directory.GetManifestAsync(summary.Id, summary.LatestVersion, cancel);
+            if (!PackageVersions.IsSchemaSupported(manifest.SchemaVersion))
+            {
+                throw new InvalidOperationException("This building needs a newer version of the app.");
+            }
+
+            if (PackageVersions.IsNewer(manifest.PackageVersion, repository.InstalledVersion(summary.Id)))
+            {
+                Log("download", "start " + summary.Id + " " + manifest.PackageVersion);
+                await repository.InstallAsync(manifest, new DirectProgress(OnDownloadProgress), cancel);
+            }
+        }
+
+        /// <summary>V3: loads the installed package, checks it and opens the building.</summary>
+        private async Task LoadInstalledAsync(CancellationToken cancel)
+        {
+            VenuePackage package = await repository.LoadAsync(SelectedVenueId, cancel);
+            IReadOnlyList<string> problems = VenueValidator.Validate(package);
+            if (problems.Count > 0)
+            {
+                foreach (string problem in problems) Log("venue", "invalid: " + problem);
+                throw new InvalidOperationException("The building data has errors. Please try again later.");
+            }
+
+            Venue = CorridorCentring.Apply(package, Tuning, out CentringResult centred);
+            if (centred.Moved > 0)
+            {
+                Log("venue", string.Format(CultureInfo.InvariantCulture,
+                    "centred {0} of {1} junctions in their corridors, the largest move {2:F2} m", centred.Moved, centred.Junctions, centred.LargestMetres));
+            }
+
+            DownloadProgress = 1;
+            Log("download", "ready " + package.Id + " " + package.PackageVersion);
+            Fire(SessionTrigger.DataReady);
         }
 
         private void OnDownloadProgress(double value)
@@ -413,6 +476,7 @@ namespace IndoorNavigation.Core.Session
         private void OnPositionStateChanged(PositionState state)
         {
             Log("position", state.ToString());
+            if (state != PositionState.Found && !lostAt.HasValue) lostAt = clock.UtcNow;
             if (state == PositionState.Found)
             {
                 Located();
@@ -439,7 +503,10 @@ namespace IndoorNavigation.Core.Session
             }
 
             guide.Stop();
+            SettingOnMap = false;
             bool afterFloorChange = RelocatingAfterFloorChange;
+            bool wasLost = Relocating || (lostAt.HasValue && (clock.UtcNow - lostAt.Value).TotalSeconds >= SessionNotice.LostSeconds);
+            lostAt = null;
             Relocating = false;
             RelocatingAfterFloorChange = false;
             ChoosingFloor = false;
@@ -448,6 +515,13 @@ namespace IndoorNavigation.Core.Session
                 UserFloor = pose.Floor;
                 View.ShowFloor(UserFloor);
                 RebaseFloorChange();
+            }
+
+            if (State == SessionState.Navigating && (afterFloorChange || wasLost))
+            {
+                // E2 and F: the floor change, or the end of a real loss (not a flicker), gets a toast.
+                Announce(afterFloorChange ? NoticeKind.FloorReached : NoticeKind.PositionFound,
+                    afterFloorChange ? "Now on floor " + pose.Floor.ToString(CultureInfo.InvariantCulture) : "Position found · guidance resumes");
             }
 
             // The route starts where the user was just found (build 20: a fix in the preview left the
@@ -608,6 +682,54 @@ namespace IndoorNavigation.Core.Session
             NotifyChanged();
         }
 
+        /// <summary>True while screen 1c is open: the user puts themselves on the map.</summary>
+        public bool SettingOnMap { get; private set; }
+
+        /// <summary>0b: the camera may not be used, so the world map and door fixes cannot work.</summary>
+        public bool CameraDenied => position.CameraDenied;
+
+        /// <summary>1, 1b ("Room not recognised"), 0b and F3: "Set my position on the map" opens 1c.</summary>
+        public void OpenSetOnMap()
+        {
+            if (Panel != LocatePanel.Locate && State != SessionState.Locating) return;
+            if (position.FixingDoor != null) position.CancelDoorFix();
+            SettingOnMap = true;
+            Log("locate", "set on the map opened");
+            NotifyChanged();
+        }
+
+        /// <summary>1c: Back, to screen 1.</summary>
+        public void CancelSetOnMap()
+        {
+            if (!SettingOnMap) return;
+            SettingOnMap = false;
+            Log("locate", "set on the map cancelled");
+            NotifyChanged();
+        }
+
+        /// <summary>
+        /// 1c: "I'm here": the point tapped on the floor shown, facing the way the arrow points. False,
+        /// with <see cref="FixMessage"/>, when the position source cannot take it now.
+        /// </summary>
+        public bool SetPositionOnMap(PlanPose pose)
+        {
+            if (!SettingOnMap) return false;
+            bool wasFound = PositionState == PositionState.Found;
+            if (!position.SetPosition(pose))
+            {
+                Log("locate", "position not set on the map: " + position.FixMessage);
+                NotifyChanged();
+                return false;
+            }
+
+            SettingOnMap = false;
+            Log("locate", "position set on the map: " + pose);
+            Announce(NoticeKind.PositionSet, "Position set · move the phone slowly at first");
+            if (wasFound && Relocating) Located(); // already found: no state change closes screen 1
+            NotifyChanged();
+            return true;
+        }
+
         /// <summary>1, while relocating: back to where the user was, keeping the current position.</summary>
         public void CloseLocate()
         {
@@ -616,6 +738,7 @@ namespace IndoorNavigation.Core.Session
             Relocating = false;
             RelocatingAfterFloorChange = false;
             ChoosingFloor = false;
+            SettingOnMap = false;
             guide.Stop();
             Log("locate", "closed without a new fix");
             NotifyChanged();
@@ -736,6 +859,7 @@ namespace IndoorNavigation.Core.Session
             }
 
             Destination = place;
+            PlacesOnMap = false;
             PlanRoute();
             View.ShowFloor(UserFloor);
             Log("place", place.Id);
@@ -753,6 +877,56 @@ namespace IndoorNavigation.Core.Session
             View.ShowFloor(UserFloor);
             Log("place", place.Id);
             Fire(SessionTrigger.PickNamedPlace);
+        }
+
+        /// <summary>True while the places are shown on the map: 4d (from the suggestions) or 6 (Choose on map).</summary>
+        public bool PlacesOnMap { get; private set; }
+
+        /// <summary>4: Show on map (4d).</summary>
+        public void ShowPlacesOnMap()
+        {
+            if (State != SessionState.ChoosingPlace) return;
+            PlacesOnMap = true;
+            Log("place", "suggestions on the map");
+            NotifyChanged();
+        }
+
+        /// <summary>2 and 4b: Choose on map (6): every place in the building, on the map.</summary>
+        public void ChoosePlaceOnMap()
+        {
+            BrowsePlaces();
+            if (State != SessionState.ChoosingPlace) return;
+            PlacesOnMap = true;
+            Log("place", "choose on the map");
+            NotifyChanged();
+        }
+
+        /// <summary>4d and 6: back to the list.</summary>
+        public void HidePlacesOnMap()
+        {
+            if (!PlacesOnMap) return;
+            PlacesOnMap = false;
+            NotifyChanged();
+        }
+
+        /// <summary>Where a place is drawn on the map: its approach node, or null when it has none.</summary>
+        public GraphNode PlaceNode(Place place)
+        {
+            string id = Venue?.ApproachNodeOf(place);
+            return id == null ? null : Venue.Graph.Node(id);
+        }
+
+        /// <summary>
+        /// H · Report a problem: kept in the session log on this phone, with the place and the position
+        /// it was sent from, for the study team to read with the rest of the log. No server receives it.
+        /// </summary>
+        public void Report(string category, string text, string placeId = null)
+        {
+            string where = PositionState == PositionState.Found ? Pose.ToString() : "position unknown";
+            Log("report", string.Format(CultureInfo.InvariantCulture, "{0} | place {1} | screen {2} | {3} | {4}",
+                category ?? "other", placeId ?? "-", Screen, where, (text ?? "").Replace('\n', ' ').Trim()));
+            Announce(NoticeKind.ReportSaved, "Report saved · thank you");
+            NotifyChanged();
         }
 
         /// <summary>Local common-place chips use only routable entries in this building's catalogue.</summary>
@@ -930,12 +1104,14 @@ namespace IndoorNavigation.Core.Session
         {
             string to = Venue.ApproachNodeOf(Destination);
             Route route = FindBestRoute(to);
-            Route = PositionState == PositionState.Found ? Route.FromUser(route, Pose, Tuning.LeadInMinMetres) : route;
+            if (PositionState == PositionState.Found) route = Route.FromUser(route, Pose, Tuning.LeadInMinMetres);
+            int planned = route?.Nodes.Count ?? 0;
+            Route = RouteSmoothing.Straighten(route, Venue.PlanOf, Tuning); // build 23: no kinks at junctions out of line
             plannedFrom = Pose;
             Log("route", Route == null
                 ? "none"
-                : string.Format(CultureInfo.InvariantCulture, "{0} nodes, {1:F0} m, stairs {2}, lift {3}",
-                    Route.Nodes.Count, Route.LengthMetres, Route.UsesStairs, Route.UsesLift));
+                : string.Format(CultureInfo.InvariantCulture, "{0} nodes ({1} before straightening), {2:F0} m, stairs {3}, lift {4}",
+                    Route.Nodes.Count, planned, Route.LengthMetres, Route.UsesStairs, Route.UsesLift));
         }
 
         /// <summary>Plans the route again from where the user is; while navigating, the progress starts over on it.</summary>
@@ -1019,8 +1195,10 @@ namespace IndoorNavigation.Core.Session
         /// <summary>G: Found it.</summary>
         public void FoundIt()
         {
+            string name = Destination?.Name;
             if (Fire(SessionTrigger.FoundIt))
             {
+                if (name != null) Announce(NoticeKind.FoundIt, "Route ended at " + name); // G: Found it, toast
                 ClearRoute();
             }
         }
@@ -1125,6 +1303,7 @@ namespace IndoorNavigation.Core.Session
             if (offRoute.Update(IsOffRoute(pose), clock.UtcNow, Tuning.RerouteSeconds))
             {
                 Replan(string.Format(CultureInfo.InvariantCulture, "off the route for {0:F0} s", Tuning.RerouteSeconds));
+                Announce(NoticeKind.Rerouted, "New directions from here"); // B4
             }
         }
 
@@ -1249,6 +1428,7 @@ namespace IndoorNavigation.Core.Session
                 && PositionState == PositionState.Found && offRoute.Elapsed(now, Tuning.RerouteSeconds))
             {
                 Replan(string.Format(CultureInfo.InvariantCulture, "off the route for {0:F0} s", Tuning.RerouteSeconds));
+                Announce(NoticeKind.Rerouted, "New directions from here"); // B4
                 NotifyChanged();
             }
 
@@ -1289,6 +1469,10 @@ namespace IndoorNavigation.Core.Session
             if (!fired)
             {
                 Log("ignored", trigger + " in " + State);
+            }
+            else if (State != SessionState.ChoosingPlace)
+            {
+                PlacesOnMap = false;
             }
 
             return fired;

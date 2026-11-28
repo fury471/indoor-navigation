@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using IndoorNavigation.Core.Session;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace IndoorNavigation.UI
 {
@@ -22,6 +23,35 @@ namespace IndoorNavigation.UI
             session.Changed += Refresh;
         }
 
+        private Label toast;
+        private SessionNotice? toastShown;
+
+        /// <summary>
+        /// The toast (blueprint B4, E2, F, G, H): a short line at the top of whichever screen is showing,
+        /// for <see cref="SessionNotice.ShowSeconds"/>, asking nothing. It sits above the screens so a
+        /// screen change does not cut it short.
+        /// </summary>
+        public void AttachToast(VisualElement app)
+        {
+            toast = new Label { name = "toast", pickingMode = PickingMode.Ignore };
+            toast.AddToClassList("toast");
+            app.Add(toast);
+            ScreenPresenter.SetVisible(toast, false);
+        }
+
+        private void RenderToast()
+        {
+            if (toast == null) return;
+            bool show = session.NoticeShowing;
+            ScreenPresenter.SetVisible(toast, show);
+            if (!show || Equals(toastShown, session.Notice)) return;
+            toastShown = session.Notice;
+            toast.text = session.Notice.Value.Text;
+            toast.BringToFront();
+            // Hide it on time even when nothing else changes in the session.
+            toast.schedule.Execute(RenderToast).StartingIn((long)(SessionNotice.ShowSeconds * 1000) + 50);
+        }
+
         public void Add(string screenCode, ScreenPresenter presenter)
         {
             presenters[screenCode] = presenter;
@@ -30,6 +60,7 @@ namespace IndoorNavigation.UI
 
         public void Refresh()
         {
+            RenderToast();
             string code = session.Screen;
             if (!presenters.TryGetValue(code, out ScreenPresenter next))
             {

@@ -35,6 +35,44 @@ namespace IndoorNavigation.Core.Tests
         }
 
         [Test]
+        public void FromArea_TakesThePackagesNames_PhoneLabelsOnlyFillGaps_AndSkipsHiddenDoors()
+        {
+            var markers = new List<MarkerInfo>
+            {
+                new MarkerInfo("d1-left", 0, 0), new MarkerInfo("d1-right", 0.9, 0),
+                new MarkerInfo("d2-left", 5, 0), new MarkerInfo("d2-right", 5.9, 0),
+                new MarkerInfo("d3-left", 9, 0), new MarkerInfo("d3-right", 9.9, 0),
+            };
+            var names = new List<DoorName> { new DoorName("d1", "VR Lab", leadsToRoom: true), new DoorName("d3", "Store", offer: false) };
+            var area = new AreaInfo("lab", 1, "Lab", markers, names);
+            var phone = new Dictionary<string, string> { ["d1"] = "vr", ["d2"] = "Gray door" };
+
+            List<DoorInfo> doors = DoorList.FromArea(area, phone, new HashSet<string> { "d2" });
+
+            Assert.AreEqual(4, doors.Count, "d1 from the corridor and from inside, d2 both ways (the phone says room); d3 hidden.");
+            Assert.AreEqual("VR Lab", doors[0].DisplayName, "The package's name wins over the phone's.");
+            Assert.IsTrue(doors[1].Inside);
+            Assert.AreEqual("Gray door", doors[2].DisplayName, "The phone's label fills a door the package does not name.");
+            Assert.IsFalse(doors.Exists(d => d.Id == "d3"));
+        }
+
+        [Test]
+        public void Distinct_OffersADoorwayHeldBySeveralMapsOnce()
+        {
+            var lab = new DoorInfo("d1", "inside-lab", 1, null, 39.93, 60.83, 39.92, 63.12, leadsToRoom: true);
+            var corridor = new DoorInfo("d1", "corridor", 1, "VR Lab", 39.95, 60.85, 39.92, 63.10, leadsToRoom: true);
+            var otherFloor = new DoorInfo("d1", "lifts-2", 2, "Wide Lift", 39.93, 60.83, 39.92, 63.12);
+            var reversed = new DoorInfo("d9", "x", 1, "Back", 39.92, 63.12, 39.93, 60.83);
+
+            List<DoorInfo> doors = DoorList.Distinct(new[] { lab, lab.FromInside(), corridor, corridor.FromInside(), otherFloor, reversed });
+
+            Assert.AreEqual(4, doors.Count, "The lab door once from the corridor and once from inside; the floor 2 door; the door seen the other way round.");
+            Assert.AreEqual("inside-lab", doors[0].AreaId, "The first map listed is kept.");
+            Assert.AreEqual("VR Lab", doors[0].Label, "It takes the name the dropped one had.");
+            Assert.IsTrue(doors[1].Inside);
+        }
+
+        [Test]
         public void RecordingFrame_AlignsARecordingToItself()
         {
             var marks = new List<ArMark>
@@ -292,7 +330,7 @@ namespace IndoorNavigation.Core.Tests
             List<(double X, double Z)> points = RouteAhead.Points(StraightRoute(), 1, new PlanPose(1, 2, 0, 90), null, out double leadIn, maxMetres: 12);
 
             Assert.AreEqual(3, points.Count);
-            Assert.AreEqual(0.0, leadIn, "On the line: nothing to join.");
+            Assert.AreEqual(8.0, leadIn, 1e-9, "Build 23: from the user's feet straight to b, which here runs along the route.");
             Assert.AreEqual((2.0, 0.0), points[0]);
             Assert.AreEqual((10.0, 0.0), points[1]);
             Assert.AreEqual(10.0, points[2].X, 1e-9);
@@ -310,8 +348,15 @@ namespace IndoorNavigation.Core.Tests
             Assert.AreEqual(1, snap.NextIndex);
             Assert.AreEqual(1.0, snap.OffRouteMetres, 1e-9);
             List<(double X, double Z)> points = RouteAhead.Points(StraightRoute(), 1, new PlanPose(1, 4, 1, 0), null, out double leadIn, maxMetres: 50);
-            Assert.AreEqual((4.0, 1.0), points[0], "Build 22: the track starts at the user's feet ...");
-            Assert.AreEqual((4.0, 0.0), points[1], "... and joins the leg at the user's place on it.");
+            Assert.AreEqual((4.0, 1.0), points[0], "The track starts at the user's feet ...");
+            Assert.AreEqual((10.0, 0.0), points[1], "... and, with nothing in the way, heads straight for b (build 23).");
+            Assert.AreEqual(Math.Sqrt(37), leadIn, 1e-9);
+
+            // A wall hides b but not the leg beside the user: as in build 22, a short line joins the leg.
+            FloorPlan wall = new FloorPlan(1, "f", new PlanBounds(-50, -50, 50, 50), null, null, new[] { new PlanSegment(6, 0.3, 6, 3) }, null);
+            points = RouteAhead.Points(StraightRoute(), 1, new PlanPose(1, 4, 1, 0), wall, out leadIn, maxMetres: 50);
+            Assert.AreEqual((4.0, 0.0), points[1]);
+            Assert.AreEqual((10.0, 0.0), points[2]);
             Assert.AreEqual(1.0, leadIn, 1e-9);
             Assert.AreEqual(26.0, RouteProgress.RemainingMetres(StraightRoute(), 1, new PlanPose(1, 4, 1, 0)), 1e-9, "6 m to b along the leg (not 6.1 m from the user), 10 m to c, the stairs 0 m, 10 m on floor 2.");
         }
@@ -367,6 +412,33 @@ namespace IndoorNavigation.Core.Tests
                 clock.Advance(0.5);
                 attitude.Report(pitch);
             }
+        }
+
+        [Test]
+        public void Screen1c_SetsThePositionOnTheMap_AndTellsWhyWhenItCannot()
+        {
+            Assert.AreEqual("1", session.Screen);
+            session.OpenSetOnMap();
+            Assert.AreEqual("1c", session.Screen);
+
+            position.FailNextSet = "The camera is still getting ready.";
+            Assert.IsFalse(session.SetPositionOnMap(new PlanPose(1, 5, 5, 90)));
+            Assert.AreEqual("1c", session.Screen, "Stays open with the reason.");
+            Assert.AreEqual("The camera is still getting ready.", session.FixMessage);
+
+            Assert.IsTrue(session.SetPositionOnMap(new PlanPose(1, 5, 5, 90)));
+            Assert.AreEqual("2", session.Screen, "Found: on to Ask.");
+            Assert.AreEqual(NoticeKind.PositionSet, session.Notice?.Kind);
+            Assert.AreEqual(1, log.Count("locate", "position set on the map"));
+        }
+
+        [Test]
+        public void Screen1c_BackReturnsToScreen1()
+        {
+            session.OpenSetOnMap();
+            session.CancelSetOnMap();
+            Assert.AreEqual("1", session.Screen);
+            Assert.IsFalse(session.SetPositionOnMap(new PlanPose(1, 5, 5, 90)), "Only while 1c is open.");
         }
 
         [Test]

@@ -130,6 +130,89 @@ namespace IndoorNavigation.Core.Positioning
         }
 
         /// <summary>
+        /// The doors of a package area: its "dN-left"/"dN-right" markers, named by the package
+        /// (<see cref="AreaInfo.Doors"/>). A door the package names takes that name and room flag; the
+        /// labels and rooms saved on the phone only fill in what the package leaves open. A door the
+        /// package marks as not offered is left out.
+        /// </summary>
+        public static List<DoorInfo> FromArea(
+            AreaInfo area, IReadOnlyDictionary<string, string> phoneLabels = null, ICollection<string> phoneRooms = null)
+        {
+            if (area == null) return new List<DoorInfo>();
+            var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+            var rooms = new HashSet<string>(StringComparer.Ordinal);
+            var hidden = new HashSet<string>(StringComparer.Ordinal);
+            if (phoneLabels != null)
+            {
+                foreach (KeyValuePair<string, string> pair in phoneLabels) labels[pair.Key] = pair.Value;
+            }
+
+            if (phoneRooms != null)
+            {
+                foreach (string door in phoneRooms) rooms.Add(door);
+            }
+
+            foreach (DoorName name in area.Doors)
+            {
+                if (string.IsNullOrEmpty(name.DoorId)) continue;
+                if (!name.Offer) hidden.Add(name.DoorId);
+                if (name.Name != null) labels[name.DoorId] = name.Name;
+                if (name.Name != null || name.LeadsToRoom)
+                {
+                    if (name.LeadsToRoom) rooms.Add(name.DoorId);
+                    else rooms.Remove(name.DoorId);
+                }
+            }
+
+            List<DoorInfo> doors = FromMarkers(area.Id, area.Floor, area.Markers, labels, rooms);
+            doors.RemoveAll(d => hidden.Contains(d.Id));
+            return doors;
+        }
+
+        /// <summary>
+        /// One entry per physical door. Several maps can hold the same doorway (a lab door is in the
+        /// map of the lab and in the map of the corridor outside it), and on one plan their corners
+        /// coincide. A door whose two corners both lie within <paramref name="toleranceMetres"/> of
+        /// an earlier door's on the same floor, seen from the same side, is dropped; the earlier
+        /// one (the list's order decides, so put the maps on this phone first) is kept, and takes the
+        /// dropped one's name when it has none.
+        /// </summary>
+        public static List<DoorInfo> Distinct(IEnumerable<DoorInfo> doors, double toleranceMetres = 0.3)
+        {
+            var kept = new List<DoorInfo>();
+            if (doors == null) return kept;
+            double t2 = toleranceMetres * toleranceMetres;
+            foreach (DoorInfo door in doors)
+            {
+                int same = -1;
+                for (int i = 0; i < kept.Count && same < 0; i++)
+                {
+                    DoorInfo k = kept[i];
+                    if (k.Floor != door.Floor || k.Inside != door.Inside) continue;
+                    if (Near(k.LeftX, k.LeftZ, door.LeftX, door.LeftZ, t2) && Near(k.RightX, k.RightZ, door.RightX, door.RightZ, t2)) same = i;
+                }
+
+                if (same < 0)
+                {
+                    kept.Add(door);
+                }
+                else if (kept[same].Label == null && door.Label != null)
+                {
+                    DoorInfo k = kept[same];
+                    kept[same] = new DoorInfo(k.Id, k.AreaId, k.Floor, door.Label, k.LeftX, k.LeftZ, k.RightX, k.RightZ, k.LeadsToRoom, k.Inside);
+                }
+            }
+
+            return kept;
+        }
+
+        private static bool Near(double ax, double az, double bx, double bz, double t2)
+        {
+            double dx = ax - bx, dz = az - bz;
+            return (dx * dx) + (dz * dz) <= t2;
+        }
+
+        /// <summary>
         /// Plan positions for a recording's own marks, for maps whose corners the package does not
         /// list yet: the recording's frame then serves as the floor's plan. The plan's z runs the
         /// other way from AR's (see <see cref="PlanAlignment"/>), so z is mirrored; aligning the

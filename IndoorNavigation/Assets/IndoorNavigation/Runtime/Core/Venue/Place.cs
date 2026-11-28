@@ -24,7 +24,8 @@ namespace IndoorNavigation.Core.Venue
             IReadOnlyList<string> keywords = null,
             string hint = null,
             string description = null,
-            string lastChecked = null)
+            string lastChecked = null,
+            string photo = null)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("A place needs an id.", nameof(id));
             if (string.IsNullOrEmpty(name)) throw new ArgumentException($"Place '{id}' needs a name.", nameof(name));
@@ -40,7 +41,15 @@ namespace IndoorNavigation.Core.Venue
             Hint = hint;
             Description = description;
             LastChecked = lastChecked;
+            Photo = string.IsNullOrWhiteSpace(photo) ? null : photo.Trim();
         }
+
+        /// <summary>
+        /// A photo of the spot (screen G), as a path inside the package, such as "photos/printer-3.jpg";
+        /// null when the package has none. Photos of the building stay out of git (they are lab data),
+        /// so a package built from the repository alone has none and G shows the map.
+        /// </summary>
+        public string Photo { get; }
 
         public string Id { get; }
         public PlaceKind Kind { get; }

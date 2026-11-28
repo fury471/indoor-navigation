@@ -40,6 +40,8 @@ namespace IndoorNavigation.UI.Screens
         private string areasShown;
         private string doorsShown;
         private string floorsShown;
+        private readonly Button setOnMap;
+        private readonly Button openSettings;
 
         public LocatePresenter(VisualElement root, AppSession session) : base(root, session)
         {
@@ -62,6 +64,15 @@ namespace IndoorNavigation.UI.Screens
             areaIntro = Find<Label>("area-intro");
             areaList = Find<VisualElement>("area-list");
 
+            // 1c and 0b (build 23): set the position on the map, and open Settings when the camera is off.
+            setOnMap = new Button(Session.OpenSetOnMap) { text = "Set my position on the map" };
+            setOnMap.AddToClassList("button");
+            showDoors.parent.Insert(showDoors.parent.IndexOf(showDoors) + 1, setOnMap);
+            openSettings = new Button(() => UnityEngine.Application.OpenURL("app-settings:")) { text = "Open Settings" };
+            openSettings.AddToClassList("button");
+            openSettings.AddToClassList("button--primary");
+            showDoors.parent.Insert(showDoors.parent.IndexOf(showDoors), openSettings);
+
             changeFloor.clicked += Session.ChangeFloor;
             showDoors.clicked += Session.ShowDoors;
             hideDoors.clicked += Session.HideDoors;
@@ -74,8 +85,24 @@ namespace IndoorNavigation.UI.Screens
             string floor = Session.UserFloor.ToString(CultureInfo.InvariantCulture);
             SetVisible(close, Session.Relocating);
 
+            SetVisible(openSettings, false);
+            if (Session.CameraDenied)
+            {
+                // 0b · Camera access off: the map and the doors both need the camera.
+                title.text = "Camera access is off";
+                hint.text = "The app finds where you are with the camera. Turn on camera access for Indoor Navigation in Settings, or set your position on the map instead.";
+                SetVisible(hint, true);
+                foreach (VisualElement part in new VisualElement[] { floorSection, floorRow, status, showDoors, doorSection, areaSection }) SetVisible(part, false);
+                SetVisible(openSettings, true);
+                SetVisible(setOnMap, true);
+                setOnMap.text = "Continue without camera";
+                return;
+            }
+
+            setOnMap.text = "Set my position on the map";
             if (Session.ChoosingFloor)
             {
+                SetVisible(setOnMap, false);
                 title.text = "Which floor are you on?";
                 SetVisible(floorSection, true);
                 foreach (VisualElement part in new VisualElement[] { floorRow, hint, status, showDoors, doorSection, areaSection }) SetVisible(part, false);
@@ -84,12 +111,14 @@ namespace IndoorNavigation.UI.Screens
             }
 
             SetVisible(floorSection, false);
-            title.text = Session.RelocatingAfterFloorChange ? "You're on floor " + floor
-                : Session.Relocating ? "Find your position again"
-                : "Finding where you are";
-
             bool doors = Session.LocateHint == LocateHint.UseDoor;
             bool reminder = Session.LocateHint == LocateHint.TakingLong;
+            // 1b · Room not recognised: after the reminder time the title says so plainly.
+            title.text = reminder ? "Room not recognised"
+                : Session.RelocatingAfterFloorChange ? "You're on floor " + floor
+                : Session.Relocating ? "Find your position again"
+                : "Finding where you are";
+            SetVisible(setOnMap, reminder || doors);
             floorChosen.text = "Floor " + floor;
             SetVisible(floorRow, !Session.Relocating); // the floor is known after a floor change, and kept by Fix position
             hint.text = Hint();
@@ -114,7 +143,7 @@ namespace IndoorNavigation.UI.Screens
                 case LocateHint.LookAround:
                     return "Good. Keep it up and turn slowly to the left and the right.";
                 case LocateHint.TakingLong:
-                    return "Still recognising this floor. Keep looking around slowly, or try another way: tell the app where you are.";
+                    return "The app has not recognised this floor yet. Keep looking around slowly, or tell it where you are: at a door, or on the map.";
                 default:
                     return Session.TryingMap ? "" : "This floor has no saved map here. Tell the app where you are:";
             }

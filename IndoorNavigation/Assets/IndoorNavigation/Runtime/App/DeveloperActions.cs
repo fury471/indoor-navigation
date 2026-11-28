@@ -53,6 +53,13 @@ namespace IndoorNavigation.App
             if (Available(position, "position")) position.SetLost();
         }
 
+        public void ToggleCamera()
+        {
+            if (!Available(position, "position")) return;
+            position.CameraDenied = !position.CameraDenied;
+            session.LogExternal("developer", "camera " + (position.CameraDenied ? "off" : "on"));
+        }
+
         public void Raise()
         {
             if (Available(attitude, "attitude")) attitude.SetRaised(true);

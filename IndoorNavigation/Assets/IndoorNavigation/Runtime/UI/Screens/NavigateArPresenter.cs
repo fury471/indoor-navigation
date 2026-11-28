@@ -19,6 +19,7 @@ namespace IndoorNavigation.UI.Screens
     {
         private const float PinWidth = 44f;
         private const float PinHeight = 58f;
+        private readonly NavigationIcon stepIcon = new NavigationIcon("right");
         private readonly VisualElement pinMarker;
         private readonly Label pinLabel;
         private readonly PinLookup pinLookup;
@@ -61,7 +62,7 @@ namespace IndoorNavigation.UI.Screens
             Find<VisualElement>("minimap").Add(minimap);
             minimap.ShowLabels = false;
             panels = new NavigationPanels(root, session);
-            instructionIcon.Add(new NavigationIcon("turn"));
+            instructionIcon.Add(stepIcon);
             warningIcon.Add(new NavigationIcon("warning", NavigationIcon.Warning));
             stepsButton.clicked += panels.ShowSteps;
             showTipsButton.clicked += panels.ShowTips;
@@ -83,6 +84,7 @@ namespace IndoorNavigation.UI.Screens
             }
 
             (string title, string detail) = Wording.Instruction(Session);
+            stepIcon.Kind = Wording.InstructionIcon(Session);
             bool lost = Session.PositionState != PositionState.Found;
             instruction.text = lost ? "Position uncertain" : title;
             instructionDetail.text = lost ? "Arrows are hidden until you're found" : Session.AwaitingFloorChange ? "Open the map to confirm the floor" : detail;
@@ -95,6 +97,7 @@ namespace IndoorNavigation.UI.Screens
             destination.text = "To " + Session.Destination.Name + " · "
                 + Wording.Minutes(RouteProgress.RemainingMetres(Session.Route, Session.NextNodeIndex, Session.Pose));
             // Blueprint: a small heading-up map centred on you.
+            minimap.Tuning = Session.Tuning;
             minimap.Show(
                 Session.Venue, Session.Route, Session.UserFloor,
                 lost ? Session.LastKnownPose : Session.Pose,

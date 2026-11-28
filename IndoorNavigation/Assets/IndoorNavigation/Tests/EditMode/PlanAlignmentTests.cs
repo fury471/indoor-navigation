@@ -7,6 +7,29 @@ namespace IndoorNavigation.Core.Tests
 {
     public sealed class PlanAlignmentTests
     {
+        [Test]
+        public void FromPose_PutsTheCameraOnTheTappedPoint_FacingTheArrow()
+        {
+            // The camera at AR (2, 1.4, -3), facing AR +x; the user tapped plan (10, 20) and turned the arrow to 90 (east).
+            PlanAlignment fit = PlanAlignment.FromPose(2, -3, 1, 0, 0.1, 10, 20, 90);
+
+            (double x, double z) = fit.ToPlan(2, -3);
+            Assert.AreEqual(10, x, 1e-9);
+            Assert.AreEqual(20, z, 1e-9);
+            Assert.AreEqual(90, fit.PlanHeading(1, 0), 1e-9);
+            Assert.AreEqual(0.1, fit.FloorHeight, 1e-12);
+            Assert.IsFalse(fit.IsGood, "One point and a heading leave the error unknown.");
+
+            // One metre further along the facing direction is one metre east on the plan.
+            (double x2, double z2) = fit.ToPlan(3, -3);
+            Assert.AreEqual(11, x2, 1e-9);
+            Assert.AreEqual(20, z2, 1e-9);
+
+            PlanAlignment north = PlanAlignment.FromPose(0, 0, 0, -1, 0, 5, 5, 0);
+            Assert.AreEqual(0, north.PlanHeading(0, -1), 1e-9);
+            Assert.Throws<System.ArgumentException>(() => PlanAlignment.FromPose(0, 0, 0, 0, 0, 0, 0, 0));
+        }
+
         private const double Tolerance = 1e-9;
 
         /// <summary>

@@ -26,7 +26,12 @@ namespace IndoorNavigation.UI.Screens
             retry = Find<Button>("retry");
             retry.clicked += () => RunAsync(Session.RetryDownloadAsync());
             Find<Button>("cancel").clicked += () => RunAsync(Session.CancelDownloadAsync());
+            useSaved = new Button(() => RunAsync(Session.UseSavedVersionAsync())) { text = "Use the saved version" };
+            useSaved.AddToClassList("button");
+            retry.parent.Insert(retry.parent.IndexOf(retry) + 1, useSaved);
         }
+
+        private readonly Button useSaved;
 
         public override void Render()
         {
@@ -38,6 +43,9 @@ namespace IndoorNavigation.UI.Screens
             SetVisible(progressCard, !failed);
             SetVisible(errorCard, failed);
             SetVisible(retry, failed);
+            // V3b: the version already on the phone, when there is one and the failure came before loading it.
+            SetVisible(useSaved, failed && Session.SavedVersion != null);
+            useSaved.text = Session.SavedVersion == null ? "Use the saved version" : "Use the saved version (" + Session.SavedVersion + ")";
         }
 
         private string SelectedName()

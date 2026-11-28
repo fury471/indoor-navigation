@@ -32,6 +32,7 @@
                 <ui:Button name="find-again" text="Find position again" />
                 <ui:Button name="position-found" text="Position found" />
                 <ui:Button name="position-lost" text="Position lost" />
+                <ui:Button name="camera-off" text="Camera on/off (0b)" />
                 <ui:Button name="raise" text="Raise · AR" />
                 <ui:Button name="lower" text="Lower · 2D" />
             </ui:VisualElement>

@@ -1311,3 +1311,21 @@ Button.list-row:active { background-color: var(--accent-soft); }
 /* Build 19, after the first Unity render: titles keep the row's full width, so they wrap only when they must. */
 .list-row--on > .number-tile { background-color: var(--surface); }
 .map-status { white-space: nowrap; }
+
+/* Build 23 · toast (B4, E2, F, G, H): one line at the top, above every screen, asking nothing. */
+.toast { position: absolute; top: 56px; left: 24px; right: 24px; padding: 12px 16px; border-radius: 16px; background-color: rgba(20, 23, 31, 0.92); color: #FFFFFF; font-size: 15px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; white-space: normal; -unity-text-align: middle-center; }
+
+/* Build 23 · places on the map (4d, 6, 6b) and setting the position by hand (1c). */
+.place-map { position: absolute; left: 0; top: 0; right: 0; bottom: 0; padding: 60px 16px 34px 16px; background-color: var(--ground); }
+.place-map-header { flex-direction: row; align-items: center; margin: 0 0 8px 0; }
+.place-map-header > .title { margin: 0 0 0 8px; flex-shrink: 1; }
+.place-map-floors { flex-direction: row; flex-wrap: wrap; margin: 0 0 4px 0; }
+.floor-chip { height: 44px; margin: 0 8px 8px 0; padding: 0 14px; border-radius: 12px; border-width: 1px; border-color: var(--border); background-color: var(--surface); color: var(--text); font-size: 14px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; }
+.floor-chip--on { background-color: var(--accent); border-color: var(--accent); color: #FFFFFF; }
+.place-card { flex-shrink: 0; }
+.place-card > .button { margin: 8px 0 0 0; }
+.report-chips { flex-direction: row; flex-wrap: wrap; margin: 0 0 8px 0; }
+.report-field { min-height: 96px; white-space: normal; }
+.welcome { position: absolute; left: 0; top: 0; right: 0; bottom: 0; padding: 96px 24px 34px 24px; background-color: var(--surface); }
+.welcome > .title { font-size: 30px; margin: 0 0 12px 0; }
+.photo { height: 180px; border-radius: 16px; margin: 0 0 12px 0; -unity-background-scale-mode: scale-and-crop; }

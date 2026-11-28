@@ -152,6 +152,132 @@ namespace IndoorNavigation.Adapters.AR
         {
             SetActive(track, false);
             SetActive(pin, false);
+            SetActive(turnSign, false);
+        }
+
+        /// <summary>The turn sign's middle stands this high above the floor: above the track, below most door frames.</summary>
+        public const float TurnSignHeightMetres = 1.5f;
+
+        /// <summary>The sign's arrow is drawn in a 0.6 m box, scaled by this to read from the far end of the track.</summary>
+        public const float TurnSignScale = 1.4f;
+
+        private GameObject turnSign;
+        private Mesh turnMesh;
+        private Material turnMaterial;
+        private float turnSignAngle = float.NaN;
+        private bool turnSignRight;
+
+        /// <summary>
+        /// The turn sign (blueprint screen A: a bent arrow at the turn, build 23): an upright arrow at the
+        /// corner, bending by <paramref name="degrees"/> to the right or the left, turned to face the
+        /// camera each frame. Null <paramref name="at"/> hides it.
+        /// </summary>
+        public void ShowTurn(PlanAlignment alignment, (double X, double Z)? at, double degrees, bool right)
+        {
+            if (alignment == null || !at.HasValue || plainSource == null)
+            {
+                SetActive(turnSign, false);
+                return;
+            }
+
+            if (turnMaterial == null) turnMaterial = Tinted(plainSource, RouteColour);
+            if (turnSign == null)
+            {
+                turnSign = new GameObject("Turn sign");
+                turnSign.transform.SetParent(SessionSpace, false);
+                turnSign.AddComponent<MeshFilter>();
+                MeshRenderer meshRenderer = turnSign.AddComponent<MeshRenderer>();
+                meshRenderer.sharedMaterial = turnMaterial;
+                meshRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+
+            if (!Mathf.Approximately(turnSignAngle, (float)degrees) || turnSignRight != right)
+            {
+                turnSignAngle = (float)degrees;
+                turnSignRight = right;
+                if (turnMesh != null) Destroy(turnMesh);
+                turnMesh = BentArrow(turnSignAngle, right);
+                turnSign.GetComponent<MeshFilter>().sharedMesh = turnMesh;
+            }
+
+            turnSign.transform.localPosition = ToSession(alignment, at.Value, (float)alignment.FloorHeight + TurnSignHeightMetres);
+            turnSign.transform.localScale = Vector3.one * TurnSignScale;
+            SetActive(turnSign, true);
+            FaceCamera();
+        }
+
+        private void LateUpdate()
+        {
+            if (turnSign != null && turnSign.activeSelf) FaceCamera();
+        }
+
+        /// <summary>Turns the sign about the vertical so its arrow reads the right way round from where the user stands.</summary>
+        private void FaceCamera()
+        {
+            Camera camera = origin != null ? origin.Camera : null;
+            if (camera == null) return;
+            Vector3 away = turnSign.transform.position - camera.transform.position;
+            away.y = 0f;
+            if (away.sqrMagnitude < 0.0001f) return;
+            turnSign.transform.rotation = Quaternion.LookRotation(away.normalized, Vector3.up); // local +x is the viewer's right
+        }
+
+        /// <summary>
+        /// A bent arrow in the sign's plane: a stem up, an arc turning by <paramref name="degrees"/>
+        /// (45 slight, 90 a turn, 135 sharp, 180 turn around), a short run and the head; mirrored for left.
+        /// </summary>
+        private static Mesh BentArrow(float degrees, bool right)
+        {
+            const float half = 0.035f, radius = 0.12f, stem = 0.22f, run = 0.08f, headLength = 0.12f, headHalf = 0.09f;
+            var line = new List<Vector2> { new Vector2(0f, -stem), Vector2.zero };
+            float sweep = Mathf.Clamp(degrees, 0f, 180f) * Mathf.Deg2Rad;
+            const int steps = 10;
+            for (int k = 1; k <= steps; k++)
+            {
+                float t = sweep * k / steps;
+                line.Add(new Vector2(radius - (radius * Mathf.Cos(t)), radius * Mathf.Sin(t)));
+            }
+
+            var heading = new Vector2(Mathf.Sin(sweep), Mathf.Cos(sweep));
+            Vector2 end = line[line.Count - 1] + (heading * run);
+            line.Add(end);
+
+            var points = new List<Vector3>();
+            var indices = new List<int>();
+            for (int i = 0; i < line.Count; i++)
+            {
+                Vector2 d = i == 0 ? line[1] - line[0] : i == line.Count - 1 ? line[i] - line[i - 1] : line[i + 1] - line[i - 1];
+                Vector2 n = new Vector2(-d.y, d.x).normalized * half;
+                points.Add(line[i] + n);
+                points.Add(line[i] - n);
+                if (i > 0)
+                {
+                    int v = (i - 1) * 2;
+                    indices.AddRange(new[] { v, v + 2, v + 1, v + 1, v + 2, v + 3 });
+                }
+            }
+
+            var side = new Vector2(-heading.y, heading.x);
+            int h = points.Count;
+            points.Add(end + (side * headHalf));
+            points.Add(end - (side * headHalf));
+            points.Add(end + (heading * headLength));
+            indices.AddRange(new[] { h, h + 2, h + 1 });
+
+            // Centre the drawing on its box, mirror it for a left turn, and draw both faces.
+            for (int i = 0; i < points.Count; i++)
+            {
+                Vector3 p = points[i] + new Vector3(-radius / 2f, -0.02f, 0f);
+                points[i] = right ? p : new Vector3(-p.x, p.y, p.z);
+            }
+
+            int count = indices.Count;
+            for (int k = 0; k < count; k += 3) indices.AddRange(new[] { indices[k], indices[k + 2], indices[k + 1] });
+            var mesh = new Mesh { name = "Turn sign" };
+            mesh.SetVertices(points);
+            mesh.SetTriangles(indices, 0);
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private bool TrackChanged(List<Vector3> points, float metresToDestination, bool reachesDestination)
@@ -323,6 +449,9 @@ namespace IndoorNavigation.Adapters.AR
         {
             if (trackMesh != null) Destroy(trackMesh);
             if (pinMesh != null) Destroy(pinMesh);
+            if (turnMesh != null) Destroy(turnMesh);
+            if (turnMaterial != null) Destroy(turnMaterial);
+            if (turnSign != null) Destroy(turnSign);
             if (trackMaterial != null) Destroy(trackMaterial);
             if (pinMaterial != null) Destroy(pinMaterial);
             if (doorMaterial != null) Destroy(doorMaterial);

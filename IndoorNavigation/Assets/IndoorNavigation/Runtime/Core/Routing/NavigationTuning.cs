@@ -21,7 +21,8 @@ namespace IndoorNavigation.Core.Routing
             double aheadPenaltyPerMetre = 0.05,
             double leadInMinMetres = 0.05,
             double corridorMaxWidthMetres = 6.0,
-            double corridorMaxShiftMetres = 1.5)
+            double corridorMaxShiftMetres = 1.5,
+            double smoothingClearanceMetres = 0.75)
         {
             ArrivalRadiusMetres = Positive(arrivalRadiusMetres, nameof(arrivalRadiusMetres));
             FloorLinkRadiusMetres = Positive(floorLinkRadiusMetres, nameof(floorLinkRadiusMetres));
@@ -33,6 +34,7 @@ namespace IndoorNavigation.Core.Routing
             LeadInMinMetres = NotNegative(leadInMinMetres, nameof(leadInMinMetres));
             CorridorMaxWidthMetres = Positive(corridorMaxWidthMetres, nameof(corridorMaxWidthMetres));
             CorridorMaxShiftMetres = NotNegative(corridorMaxShiftMetres, nameof(corridorMaxShiftMetres));
+            SmoothingClearanceMetres = NotNegative(smoothingClearanceMetres, nameof(smoothingClearanceMetres));
         }
 
         /// <summary>A route node counts as reached within this distance.</summary>
@@ -68,6 +70,14 @@ namespace IndoorNavigation.Core.Routing
 
         /// <summary>Corridor centring never moves a node further than this (the drawing errs by decimetres).</summary>
         public double CorridorMaxShiftMetres { get; }
+
+        /// <summary>
+        /// Straightening a route (build 23): a straight line may replace a run of junctions when it keeps
+        /// as far from the walls as the run did, up to this much. A larger value keeps the route nearer
+        /// the corridor's middle; 0 lets any clear line through. Chosen, not measured: about the space a
+        /// walker leaves to a wall when passing a corner.
+        /// </summary>
+        public double SmoothingClearanceMetres { get; }
 
         private static double Positive(double value, string name) =>
             value > 0 && !double.IsInfinity(value) ? value : throw new ArgumentOutOfRangeException(name, value, "Must be a positive number.");

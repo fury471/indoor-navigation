@@ -50,6 +50,19 @@ namespace IndoorNavigation.Adapters.AR
         /// <summary>A hit must be at least this far below the camera to count as the floor, not a table.</summary>
         public const float MinimumDropToFloorMetres = 0.6f;
 
+        /// <summary>1c without a floor plane: the floor is taken this far below the camera (a phone held at chest height).</summary>
+        public const float AssumedPhoneHeightMetres = 1.3f;
+
+        /// <summary>
+        /// 0b: camera access refused. Unity reports the iOS camera authorisation through
+        /// <see cref="Application.HasUserAuthorization"/>; AR Foundation asks for it when the session starts.
+        /// </summary>
+        public bool CameraDenied => cameraAsked && !Application.HasUserAuthorization(UserAuthorization.WebCam);
+
+        private bool cameraAsked;
+        private AsyncOperation cameraRequest;
+        private bool manualOnly;
+
         private ARSession arSession;
         private XROrigin origin;
         private Transform cameraTransform;
@@ -418,6 +431,7 @@ namespace IndoorNavigation.Adapters.AR
         public void BeginDoorFix(DoorInfo door)
         {
             if (door == null) return;
+            manualOnly = false;
             useAnchorAlignment = false; // do not overwrite a deliberate manual fix with an automatic refit
             rotation = null;
             if (loadPending || waitingForRelocalisation)
@@ -487,11 +501,49 @@ namespace IndoorNavigation.Adapters.AR
             return best;
         }
 
+        /// <summary>
+        /// The doors Fix position offers (build 23). With a package that lists areas, only its areas'
+        /// doors, on its one plan, named by the package (decision record 18); the labels saved with
+        /// a map on this phone fill in names the package lacks. Maps on this phone that the package
+        /// does not list (test recordings) have their own frames, so their doors are not offered then.
+        /// The same doorway held by several maps is offered once (<see cref="DoorList.Distinct"/>),
+        /// taken from a map on this phone when there is one.
+        /// </summary>
         private List<DoorInfo> BuildDoors()
         {
             var list = new List<DoorInfo>();
-            var done = new HashSet<string>(StringComparer.Ordinal);
-            foreach (string id in store.SavedIds())
+            IReadOnlyList<AreaInfo> listed = packageAreas() ?? Array.Empty<AreaInfo>();
+            var saved = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string id in store.SavedIds()) saved.Add(id);
+
+            if (listed.Count > 0)
+            {
+                // Maps on this phone first, so a doorway in several maps is taken from one the phone holds.
+                foreach (bool onPhone in new[] { true, false })
+                {
+                    foreach (AreaInfo area in listed)
+                    {
+                        if (saved.Contains(area.Id) != onPhone) continue;
+                        try
+                        {
+                            list.AddRange(onPhone
+                                ? DoorList.FromArea(area, store.ReadDoorLabels(area.Id), store.ReadRoomDoors(area.Id))
+                                : DoorList.FromArea(area));
+                        }
+                        catch (Exception e)
+                        {
+                            Report("position", "doors of " + area.Id + " unreadable: " + e.Message);
+                        }
+                    }
+                }
+
+                List<DoorInfo> distinct = DoorList.Distinct(list);
+                Report("position", string.Format(CultureInfo.InvariantCulture, "doors offered: {0} of {1} in {2} areas", distinct.Count, list.Count, listed.Count));
+                return distinct;
+            }
+
+            // No package areas (early recordings): each saved map's doors in its own recording frame.
+            foreach (string id in saved)
             {
                 try
                 {
@@ -500,19 +552,11 @@ namespace IndoorNavigation.Adapters.AR
                         ? area.Markers
                         : DoorList.RecordingFrame(store.ReadMarks(id));
                     list.AddRange(DoorList.FromMarkers(id, area.Floor, markers, store.ReadDoorLabels(id), store.ReadRoomDoors(id)));
-                    done.Add(id);
                 }
                 catch (Exception e)
                 {
                     Report("position", "doors of " + id + " unreadable: " + e.Message);
                 }
-            }
-
-            // Doors the package lists for areas that have no map on this phone yet: a door fix needs no map.
-            IReadOnlyList<AreaInfo> listed = packageAreas() ?? Array.Empty<AreaInfo>();
-            foreach (AreaInfo area in listed)
-            {
-                if (!done.Contains(area.Id)) list.AddRange(DoorList.FromMarkers(area.Id, area.Floor, area.Markers));
             }
 
             return list;
@@ -560,6 +604,10 @@ namespace IndoorNavigation.Adapters.AR
 
         private void Update()
         {
+            // 0b: ask once; on iOS a refusal given before is answered at once, without a dialog.
+            if (cameraRequest == null) cameraRequest = Application.RequestUserAuthorization(UserAuthorization.WebCam);
+            cameraAsked = cameraRequest.isDone;
+
             if (Session == null) return;
             ReportTrackingChanges();
 
@@ -769,6 +817,80 @@ namespace IndoorNavigation.Adapters.AR
             arSession.Reset();
         }
 
+        /// <summary>
+        /// 1c (build 23): the user tapped where they stand on the plan and turned the arrow the way the
+        /// phone faces. The camera's place and heading in the AR session are matched to that point and
+        /// heading (<see cref="PlanAlignment.FromPose"/>); the floor height comes from the floor plane
+        /// under the phone, or a hand-held height below the camera when ARKit has none yet.
+        /// </summary>
+        public bool SetPosition(PlanPose pose)
+        {
+            if (CameraDenied)
+            {
+                // 0b, "Continue without camera": a dot that stays where it was put. Nothing tracks it;
+                // the user sets it again further on (Fix position).
+                EndDoorFix();
+                loadPending = false;
+                alignment = null;
+                manualOnly = true;
+                floor = pose.Floor;
+                CurrentArea = null;
+                FixMessage = null;
+                Pose = pose;
+                Status = "Position set on the map (no camera)";
+                Report("position", "position set on the map without the camera: " + pose);
+                if (State != PositionState.Found) SetState(PositionState.Found);
+                PoseChanged?.Invoke(pose);
+                return true;
+            }
+
+            manualOnly = false;
+            if (!TrackingNormally())
+            {
+                FixMessage = "The camera is still getting ready. Move the phone slowly, then set your position again.";
+                return false;
+            }
+
+            EndDoorFix();
+            useAnchorAlignment = false;
+            rotation = null;
+            if (loadPending || waitingForRelocalisation)
+            {
+                loadPending = false;
+                if (waitingForRelocalisation) AbandonMap();
+                inMapFrame = false;
+            }
+
+            Transform frame = origin.TrackablesParent;
+            Vector3 camera = frame.InverseTransformPoint(cameraTransform.position);
+            Vector3 facing = frame.InverseTransformDirection(cameraTransform.forward + cameraTransform.up);
+            double floorHeight = camera.y - AssumedPhoneHeightMetres;
+            doorFixHits.Clear();
+            if (raycasts.Raycast(new Ray(cameraTransform.position, -frame.up), doorFixHits, TrackableType.PlaneWithinPolygon) && doorFixHits.Count > 0)
+            {
+                Vector3 hit = frame.InverseTransformPoint(doorFixHits[0].pose.position);
+                if (camera.y - hit.y >= MinimumDropToFloorMetres) floorHeight = hit.y;
+            }
+
+            try
+            {
+                alignment = PlanAlignment.FromPose(camera.x, camera.z, facing.x, facing.z, floorHeight, pose.X, pose.Z, pose.HeadingDegrees);
+            }
+            catch (ArgumentException e)
+            {
+                FixMessage = e.Message;
+                return false;
+            }
+
+            floor = pose.Floor;
+            CurrentArea = null;
+            FixMessage = null;
+            Status = "Located on the map (set by hand)";
+            Report("position", string.Format(CultureInfo.InvariantCulture, "position set on the map: {0}; floor {1:F2} m below the camera", pose, camera.y - floorHeight));
+            Track(force: true);
+            return true;
+        }
+
         public bool MarkDoorCorner()
         {
             DoorInfo door = FixingDoor;
@@ -872,6 +994,7 @@ namespace IndoorNavigation.Adapters.AR
 
         private void Track(bool force)
         {
+            if (manualOnly) return; // 0b: the dot stays where the user put it
             float now = Time.realtimeSinceStartup;
             if (!TrackingNormally())
             {
@@ -1022,6 +1145,12 @@ namespace IndoorNavigation.Adapters.AR
         }
 
         public string LogCheckPoint() => "Check points need the iPhone.";
+
+        public bool SetPosition(PlanPose pose)
+        {
+            FixMessage = "Setting the position needs the iPhone.";
+            return false;
+        }
 
         private void AbandonMap() => waitingForRelocalisation = false;
 

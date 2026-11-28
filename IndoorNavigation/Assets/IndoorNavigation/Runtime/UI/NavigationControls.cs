@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using IndoorNavigation.Core.Routing;
 using IndoorNavigation.Core.Ports;
 using IndoorNavigation.Core.Session;
 using IndoorNavigation.Core.Venue;
@@ -16,8 +18,20 @@ namespace IndoorNavigation.UI
         public static readonly Color32 Warning = new Color32(0x7A, 0x4A, 0x00, 255);
         public static readonly Color32 White = new Color32(255, 255, 255, 255);
 
-        private readonly string kind;
+        private string kind;
         private readonly Color32 colour;
+
+        /// <summary>The drawing to show; changing it repaints (the instruction card's icon follows the next step).</summary>
+        public string Kind
+        {
+            get => kind;
+            set
+            {
+                if (kind == value) return;
+                kind = value;
+                MarkDirtyRepaint();
+            }
+        }
 
         public NavigationIcon(string kind) : this(kind, Accent) { }
 
@@ -79,6 +93,42 @@ namespace IndoorNavigation.UI
                     break;
                 case "back":
                     Path(p, 15, 5, 8, 12, 15, 19);
+                    break;
+                // Turn arrows (build 23): the stem comes from the bottom, as the walker's way so far.
+                case "right":
+                    Path(p, 7, 21, 7, 10, 20, 10); Path(p, 15, 5, 20, 10, 15, 15);
+                    break;
+                case "left":
+                    Path(p, 17, 21, 17, 10, 4, 10); Path(p, 9, 5, 4, 10, 9, 15);
+                    break;
+                case "slight-right":
+                    Path(p, 8, 21, 8, 13, 17, 5); Path(p, 11, 5, 17, 5, 17, 11);
+                    break;
+                case "slight-left":
+                    Path(p, 16, 21, 16, 13, 7, 5); Path(p, 13, 5, 7, 5, 7, 11);
+                    break;
+                case "sharp-right":
+                    Path(p, 7, 21, 7, 5, 18, 16); Path(p, 18, 10, 18, 16, 12, 16);
+                    break;
+                case "sharp-left":
+                    Path(p, 17, 21, 17, 5, 6, 16); Path(p, 6, 10, 6, 16, 12, 16);
+                    break;
+                case "u-turn":
+                    Path(p, 16, 21, 16, 9, 15.4f, 6.2f, 13.6f, 4.6f, 12, 4, 10.4f, 4.6f, 8.6f, 6.2f, 8, 9, 8, 17);
+                    Path(p, 5, 14, 8, 17, 11, 14);
+                    break;
+                case "door":
+                    Path(p, 6, 21, 6, 3, 18, 3, 18, 21);
+                    Path(p, 3, 21, 21, 21);
+                    Circle(p, 15, 12, 0.9f);
+                    break;
+                case "stairs-up":
+                    Path(p, 3, 20, 8, 20, 8, 15, 13, 15, 13, 10, 18, 10, 18, 5, 21, 5);
+                    Path(p, 4, 11, 10, 5); Path(p, 6, 5, 10, 5, 10, 9);
+                    break;
+                case "stairs-down":
+                    Path(p, 3, 20, 8, 20, 8, 15, 13, 15, 13, 10, 18, 10, 18, 5, 21, 5);
+                    Path(p, 10, 5, 4, 11); Path(p, 4, 7, 4, 11, 8, 11);
                     break;
                 case "straight":
                     Path(p, 12, 21, 12, 4);
@@ -309,9 +359,12 @@ namespace IndoorNavigation.UI
         private readonly VisualElement footer;
         private bool opened;
 
+        private readonly VisualElement root;
+
         public NavigationPanels(VisualElement root, AppSession session)
         {
             this.session = session;
+            this.root = root;
             overlay = new VisualElement { name = "navigation-dialog" };
             overlay.AddToClassList("overlay");
             overlay.AddToClassList("overlay--bottom");
@@ -363,33 +416,40 @@ namespace IndoorNavigation.UI
             session.SetViewInteraction(false);
         }
 
+        /// <summary>
+        /// 5c · Steps as text: one row per instruction (build 23: turns, doors, floor changes and the
+        /// arrival from <see cref="AppSession.Steps"/>, not one row per graph node), each with its icon,
+        /// what to do, where, and the metres from the step before. The next step is marked "Now".
+        /// </summary>
         public void ShowSteps()
         {
             if (session.Route == null) return;
-            int count = session.Route.Nodes.Count - 1;
+            IReadOnlyList<Manoeuvre> steps = session.Steps;
+            int count = steps.Count;
             var content = Open("Steps to " + session.Destination.Name,
                 count + (count == 1 ? " step · " : " steps · ") + Wording.Minutes(session.Route.LengthMetres) + " · " + Wording.Metres(session.Route.LengthMetres));
-            int current = session.State == SessionState.Navigating && session.PositionState == PositionState.Found ? session.NextNodeIndex : -1;
+            Manoeuvre next = session.State == SessionState.Navigating && session.PositionState == PositionState.Found ? session.NextStep(out _) : null;
             VisualElement card = count > 0 ? ListRows.Card(content) : null;
-            for (int i = 1; i <= count; i++)
+            for (int i = 0; i < count; i++)
             {
-                GraphNode from = session.Route.Nodes[i - 1], to = session.Route.Nodes[i];
-                int floorsMoved = Math.Abs(to.Floor - from.Floor);
-                bool floorChange = floorsMoved > 0;
-                double dx = to.X - from.X, dz = to.Z - from.Z;
-                string icon = floorChange || to.Kind == NodeKind.Stairs ? "steps" : i == count ? "place" : to.Kind == NodeKind.Door ? "straight" : "turn";
-                string value = floorChange
-                    ? (floorsMoved == 1 ? "1 floor" : floorsMoved.ToString(System.Globalization.CultureInfo.InvariantCulture) + " floors")
-                    : Wording.Metres(Math.Sqrt((dx * dx) + (dz * dz)));
-                VisualElement row = ListRows.Info(card, ListRows.Tile(icon), Wording.RouteStep(session, i),
-                    floorChange ? "Confirm the floor in the app when you get there" : Wording.Floor(to.Floor),
-                    ListRows.Value(value));
-                if (i != current) continue;
+                Manoeuvre step = steps[i];
+                string value = step.IsFloorChange
+                    ? FloorsMoved(Math.Abs(step.ToFloor - step.Floor))
+                    : Wording.Metres(Wording.StepMetres(steps, i));
+                string where = step.IsFloorChange
+                    ? (session.DetectsFloorChanges ? "The app notices when you arrive" : "Confirm the floor in the app when you get there")
+                    : Wording.Floor(step.Floor) + Wording.StepExtra(step, " · ");
+                VisualElement row = ListRows.Info(card, ListRows.Tile(Wording.IconOf(step)), Wording.StepTitle(step, session.Destination), where, ListRows.Value(value));
+                if (step != next) continue;
                 row.AddToClassList("list-row--on");
                 ListRows.Pill(ListRows.Copy(row), "Now", "pill--solid").SendToBack();
             }
+
             if (count == 0) Text(content, "You are near your destination.", "body");
         }
+
+        private static string FloorsMoved(int floors) =>
+            floors == 1 ? "1 floor" : floors.ToString(System.Globalization.CultureInfo.InvariantCulture) + " floors";
 
         public void ShowDetails()
         {
@@ -399,7 +459,14 @@ namespace IndoorNavigation.UI
             if (!string.IsNullOrEmpty(place.Description)) Text(content, place.Description, "body");
             if (!string.IsNullOrEmpty(place.Hint)) Text(content, place.Hint, "strong");
             Text(content, place.LastChecked == null ? "No check date recorded" : "Record checked " + place.LastChecked, "small");
+            Action(footer, "Report wrong information", () =>
+            {
+                Close();
+                (report ?? (report = new ReportSheet(root, session))).Open(place);
+            });
         }
+
+        private ReportSheet report;
 
         public void ShowTips()
         {

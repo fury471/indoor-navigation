@@ -161,6 +161,28 @@ namespace IndoorNavigation.Core.Positioning
         }
 
         /// <summary>
+        /// The alignment that puts the AR point (<paramref name="arX"/>, <paramref name="arZ"/>) on the plan
+        /// point and the AR direction on the plan heading (build 23, screen 1c: the user taps where they
+        /// stand and turns the arrow the way they face). One point and one heading fix a rotation and a
+        /// shift exactly, with nothing left over to check them, so the error is unknown: the result
+        /// reports <see cref="double.NaN"/> as its RMS error and no markers, and is never "good".
+        /// </summary>
+        public static PlanAlignment FromPose(
+            double arX, double arZ, double directionX, double directionZ, double floorHeight, double planX, double planZ, double planHeadingDegrees)
+        {
+            double mx = directionX, mz = -directionZ;
+            if (Math.Abs(mx) < 1e-9 && Math.Abs(mz) < 1e-9) throw new ArgumentException("The AR direction has no horizontal length.");
+            double h = planHeadingDegrees * Math.PI / 180.0;
+            double target = Math.Atan2(-Math.Cos(h), Math.Sin(h)); // plan heading h points along (sin h, -cos h)
+            double radians = target - Math.Atan2(mz, mx);
+            double c = Math.Cos(radians), s = Math.Sin(radians);
+            double px = arX, pz = -arZ;
+            double offsetX = planX - (px * c - pz * s);
+            double offsetZ = planZ - (px * s + pz * c);
+            return new PlanAlignment(radians, offsetX, offsetZ, floorHeight, double.NaN, 0);
+        }
+
+        /// <summary>
         /// The same alignment with the plan moved by (dx, dz) metres: every AR point lands that much further
         /// on the plan, and every plan point that much less far in AR. Used for the wall correction (build 22).
         /// </summary>

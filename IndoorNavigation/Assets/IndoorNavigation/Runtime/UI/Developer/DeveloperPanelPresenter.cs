@@ -52,6 +52,7 @@ namespace IndoorNavigation.UI.Developer
             Wire("download-fails", actions.DownloadFails);
             Wire("position-found", actions.PositionFound);
             Wire("position-lost", actions.PositionLost);
+            Wire("camera-off", actions.ToggleCamera);
             Wire("raise", actions.Raise);
             Wire("lower", actions.Lower);
             Wire("ask-question", actions.AskQuestion);

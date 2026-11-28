@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using IndoorNavigation.Core.Session;
 using IndoorNavigation.Core.Venue;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace IndoorNavigation.UI.Screens
@@ -52,6 +53,40 @@ namespace IndoorNavigation.UI.Screens
                 if (selected?.Status == VenueStatus.Available) RunAsync(Session.DownloadAsync(selected.Id));
             };
             SetVisible(detailsView, false);
+            BuildWelcome(root);
+        }
+
+        private const string WelcomeKey = "indoor-navigation.welcome-seen";
+
+        /// <summary>
+        /// 0 · Welcome, on the first start only (build 23): what the app does and what it needs, then
+        /// Get started opens V1 beneath it. Remembered on the phone, as the first-start tip (S) is.
+        /// </summary>
+        private void BuildWelcome(VisualElement root)
+        {
+            if (PlayerPrefs.GetInt(WelcomeKey, 0) == 1) return;
+            var welcome = new VisualElement { name = "welcome" };
+            welcome.AddToClassList("welcome");
+            var icon = new VisualElement();
+            icon.AddToClassList("icon-tile");
+            icon.Add(new NavigationIcon("building"));
+            welcome.Add(icon);
+            NavigationPanels.Text(welcome, "Find your way inside", "title");
+            NavigationPanels.Text(welcome, "Indoor Navigation guides you to rooms and things inside a building: a map when you hold the phone low, arrows in the camera view when you raise it.", "body");
+            VisualElement card = ListRows.Card(welcome);
+            ListRows.Info(card, ListRows.Tile("building"), "Choose your building", "Its plan is saved on the phone, so guidance works without a connection.").AddToClassList("list-row--plain");
+            ListRows.Info(card, ListRows.Tile("search"), "Say what you need", "A room, or a need such as a printer.").AddToClassList("list-row--plain");
+            ListRows.Info(card, ListRows.Tile("straight"), "Follow the route", "The camera recognises where you are. Nothing is uploaded.").AddToClassList("list-row--plain");
+            var spacer = new VisualElement();
+            spacer.AddToClassList("spacer");
+            welcome.Add(spacer);
+            NavigationPanels.Action(welcome, "Get started", () =>
+            {
+                PlayerPrefs.SetInt(WelcomeKey, 1);
+                PlayerPrefs.Save();
+                SetVisible(welcome, false);
+            }, true);
+            root.Q(className: "screen").Add(welcome);
         }
 
         public override void Render()

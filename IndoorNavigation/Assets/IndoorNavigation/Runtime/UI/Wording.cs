@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using IndoorNavigation.Core.Routing;
 using IndoorNavigation.Core.Ports;
 using IndoorNavigation.Core.Session;
 using IndoorNavigation.Core.Venue;
@@ -40,7 +43,11 @@ namespace IndoorNavigation.UI
             return space == null || space == place ? floor : space.Name + " · " + floor;
         }
 
-        /// <summary>The instruction card on screens B and A: a title and a detail line.</summary>
+        /// <summary>
+        /// The instruction card on screens B, A and D (blueprint p. 15): the next step as the title,
+        /// such as "Turn right", and how far it is, with what to pass, as the detail line, such as
+        /// "In 20 m, through the door". The steps come from <see cref="Manoeuvres"/> (build 23).
+        /// </summary>
         public static (string Title, string Detail) Instruction(AppSession session)
         {
             if (session.Route == null)
@@ -63,30 +70,91 @@ namespace IndoorNavigation.UI
                 return ("Finding your position", "Turn instructions resume when you are found");
             }
 
-            GraphNode next = session.Route.Nodes[session.NextNodeIndex];
-            double metres = session.Pose.DistanceTo(next.Floor, next.X, next.Z);
-            return (RouteStep(session, session.NextNodeIndex), "In " + Metres(metres));
+            Manoeuvre step = session.NextStep(out double metres);
+            if (step == null) return ("Arrive at " + session.Destination.Name, "");
+            return (StepTitle(step, session.Destination), Distance(metres) + StepExtra(step, ", "));
         }
 
-        public static string RouteStep(AppSession session, int index)
+        /// <summary>The instruction card's icon: the next step's, or the stairs or lift while a floor change is under way.</summary>
+        public static string InstructionIcon(AppSession session)
         {
-            GraphNode next = session.Route.Nodes[index];
-            if (index > 0 && session.Route.Nodes[index - 1].Floor != next.Floor)
-                return (session.Route.Nodes[index - 1].Kind == NodeKind.Lift ? "Take the lift to floor " : "Take the stairs to floor ") + next.Floor;
-            if (index == session.Route.Nodes.Count - 1) return "Arrive at " + session.Destination.Name;
-            return WalkTo(next, session.Destination);
-        }
-
-        private static string WalkTo(GraphNode node, Place destination)
-        {
-            switch (node.Kind)
+            if (session.Route == null) return "place";
+            if (session.AwaitingFloorChange)
             {
-                case NodeKind.Door: return "Go through the door";
-                case NodeKind.Stairs: return "Walk to the stairs";
-                case NodeKind.Lift: return "Walk to the lift";
-                case NodeKind.Approach: return "Walk to " + (destination?.Name ?? "your destination");
-                default: return "Walk to the next turn";
+                GraphNode link = session.Route.Nodes[session.NextNodeIndex - 1];
+                return link.Kind == NodeKind.Lift ? "lift" : session.NextFloor > session.UserFloor ? "stairs-up" : "stairs-down";
+            }
+
+            return session.PositionState == PositionState.Found ? IconOf(session.NextStep(out _)) : "place";
+        }
+
+        /// <summary>The icon for a step: the arrow of the turn, a door, stairs, a lift or the pin.</summary>
+        public static string IconOf(Manoeuvre step)
+        {
+            if (step == null) return "place";
+            switch (step.Kind)
+            {
+                case ManoeuvreKind.SlightLeft: return "slight-left";
+                case ManoeuvreKind.SlightRight: return "slight-right";
+                case ManoeuvreKind.Left: return "left";
+                case ManoeuvreKind.Right: return "right";
+                case ManoeuvreKind.SharpLeft: return "sharp-left";
+                case ManoeuvreKind.SharpRight: return "sharp-right";
+                case ManoeuvreKind.TurnAround: return "u-turn";
+                case ManoeuvreKind.Door: return "door";
+                case ManoeuvreKind.StairsUp: return "stairs-up";
+                case ManoeuvreKind.StairsDown: return "stairs-down";
+                case ManoeuvreKind.LiftUp:
+                case ManoeuvreKind.LiftDown: return "lift";
+                default: return "place";
             }
         }
+
+        /// <summary>"Turn right", "Go through the door", "Take the lift to floor 3", "Arrive at 308 Datorsal".</summary>
+        public static string StepTitle(Manoeuvre step, Place destination)
+        {
+            string floor = step.ToFloor.ToString(CultureInfo.InvariantCulture);
+            switch (step.Kind)
+            {
+                case ManoeuvreKind.SlightLeft: return "Slight left";
+                case ManoeuvreKind.SlightRight: return "Slight right";
+                case ManoeuvreKind.Left: return "Turn left";
+                case ManoeuvreKind.Right: return "Turn right";
+                case ManoeuvreKind.SharpLeft: return "Sharp left";
+                case ManoeuvreKind.SharpRight: return "Sharp right";
+                case ManoeuvreKind.TurnAround: return "Turn around";
+                case ManoeuvreKind.Door: return "Go through the door";
+                case ManoeuvreKind.StairsUp: return "Take the stairs up to floor " + floor;
+                case ManoeuvreKind.StairsDown: return "Take the stairs down to floor " + floor;
+                case ManoeuvreKind.LiftUp:
+                case ManoeuvreKind.LiftDown: return "Take the lift to floor " + floor;
+                default: return "Arrive at " + (destination?.Name ?? "your destination");
+            }
+        }
+
+        /// <summary>What to pass at the step: "through the door", "by the Wide Lift"; empty when nothing.</summary>
+        public static string StepExtra(Manoeuvre step, string lead)
+        {
+            if (step == null) return "";
+            if (step.ThroughDoor) return lead + "through the door";
+            if (step.Landmark != null && step.Kind != ManoeuvreKind.Door) return lead + "by " + step.Landmark;
+            if (step.Landmark != null) return lead + step.Landmark;
+            return "";
+        }
+
+        /// <summary>
+        /// "Now" within 2 m; "In 7 m" to 10 m; then to the nearest 5 m, and to 10 m past 50 m, as
+        /// the position itself errs by a metre or more (decision record 11).
+        /// </summary>
+        public static string Distance(double metres)
+        {
+            if (metres < 2) return "Now";
+            double shown = metres < 10 ? Math.Round(metres) : metres < 50 ? Math.Round(metres / 5) * 5 : Math.Round(metres / 10) * 10;
+            return "In " + shown.ToString("F0", CultureInfo.InvariantCulture) + " m";
+        }
+
+        /// <summary>The metres of one text step: from the step before (or the start) to this one.</summary>
+        public static double StepMetres(IReadOnlyList<Manoeuvre> steps, int index) =>
+            index <= 0 ? steps[0].AtMetres : steps[index].AtMetres - steps[index - 1].AtMetres;
     }
 }

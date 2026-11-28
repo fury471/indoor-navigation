@@ -35,6 +35,7 @@ namespace IndoorNavigation.UI.Screens
         private const float DestinationLabelWidth = 160f;
         private const float LabelHeight = 20f;
 
+        private readonly NavigationIcon stepIcon = new NavigationIcon("right");
         private readonly IMiniatureView view;
         private readonly Label instruction;
         private readonly Label destination;
@@ -63,7 +64,7 @@ namespace IndoorNavigation.UI.Screens
             labelLayer = Find<VisualElement>("labels");
             var panels = new NavigationPanels(root, session);
             Find<Button>("steps").clicked += panels.ShowSteps;
-            Find<VisualElement>("instruction-icon").Add(new NavigationIcon("turn"));
+            Find<VisualElement>("instruction-icon").Add(stepIcon);
             viewport.Insert(0, picture);
             picture.style.position = Position.Absolute;
             picture.style.left = 0;
@@ -104,6 +105,7 @@ namespace IndoorNavigation.UI.Screens
 
             destination.text = Session.Destination.Name;
             instruction.text = Session.State == SessionState.Navigating ? Wording.Instruction(Session).Title : "Route to " + Session.Destination.Name;
+            stepIcon.Kind = Wording.InstructionIcon(Session);
             string via = Session.Route.UsesStairs ? " · stairs" : Session.Route.UsesLift ? " · lift" : "";
             summary.text = Session.State == SessionState.Navigating ? Wording.Instruction(Session).Detail
                 : Wording.Where(Session.Venue, Session.Destination) + " · " + Wording.Metres(Session.Route.LengthMetres) + via;

@@ -233,6 +233,69 @@ namespace IndoorNavigation.Core.Tests
         }
 
         [Test]
+        public void AFailedUpdate_OffersTheSavedVersion_AndUsesIt()
+        {
+            repository = new FakeRepository(venue, installedVersion: "0.0.1");
+            session = NewSession(null);
+            repository.FailNextInstall = true;
+            Run(session.StartAsync());
+            Run(session.DownloadAsync(SampleVenue.VenueId));
+
+            Assert.AreEqual("0.0.1", session.SavedVersion, "V3b: the version on the phone is offered.");
+            Run(session.UseSavedVersionAsync());
+            Assert.AreEqual(SessionState.Locating, session.State);
+            Assert.AreEqual(1, repository.InstallCalls, "No second download.");
+            Assert.IsNull(session.SavedVersion);
+        }
+
+        [Test]
+        public void AFailedFirstDownload_HasNoSavedVersion()
+        {
+            repository.FailNextInstall = true;
+            Run(session.StartAsync());
+            Run(session.DownloadAsync(SampleVenue.VenueId));
+            Assert.IsNull(session.SavedVersion);
+            Run(session.UseSavedVersionAsync());
+            Assert.AreEqual(SessionState.GettingData, session.State);
+        }
+
+        [Test]
+        public void ChooseOnMap_ShowsEveryPlace_AndPickingOneClosesTheMap()
+        {
+            GoToAsking();
+            session.ChoosePlaceOnMap();
+            Assert.AreEqual("4", session.Screen);
+            Assert.IsTrue(session.PlacesOnMap);
+            Assert.Greater(session.Suggestions.Count, 1);
+            foreach (Suggestion s in session.Suggestions) Assert.IsNotNull(session.PlaceNode(venue.FindPlace(s.PlaceId)), s.PlaceId);
+
+            session.PickPlace(session.Suggestions[0].PlaceId);
+            Assert.AreEqual("5", session.Screen);
+            Assert.IsFalse(session.PlacesOnMap);
+        }
+
+        [Test]
+        public void AReport_IsLogged_WithThePlace_AndConfirmed()
+        {
+            GoToAsking();
+            session.Report("Wrong information", "The printer\nmoved", "printer");
+            Assert.AreEqual(1, log.Count("report", "Wrong information | place printer"));
+            Assert.AreEqual(1, log.Count("report", "The printer moved"));
+            Assert.AreEqual(NoticeKind.ReportSaved, session.Notice?.Kind);
+        }
+
+        [Test]
+        public void TheInstructionSteps_FollowTheRoute()
+        {
+            StartToPrinter();
+            Assert.Greater(session.Steps.Count, 0);
+            Assert.AreEqual(ManoeuvreKind.Arrive, session.Steps[session.Steps.Count - 1].Kind);
+            Manoeuvre next = session.NextStep(out double metres);
+            Assert.IsNotNull(next);
+            Assert.GreaterOrEqual(metres, 0);
+        }
+
+        [Test]
         public void ALaterStart_BeginsAtGettingData_AndSkipsAnUpToDateDownload()
         {
             repository = new FakeRepository(venue, installedVersion: SampleVenue.Version);
@@ -459,6 +522,10 @@ namespace IndoorNavigation.Core.Tests
             position.MoveTo(new PlanPose(1, 20.6, 14.0, 90));
             Assert.AreNotSame(before, session.Route, "3 s off the route: planned again.");
             Assert.AreEqual(1, log.Count("route", "off the route for 3 s"));
+            Assert.AreEqual(NoticeKind.Rerouted, session.Notice?.Kind, "B4: a toast says there are new directions.");
+            Assert.IsTrue(session.NoticeShowing);
+            clock.Advance(SessionNotice.ShowSeconds + 0.1);
+            Assert.IsFalse(session.NoticeShowing, "Gone after a few seconds.");
             Assert.AreEqual(SessionState.Navigating, session.State, "Still navigating, on the new route.");
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using IndoorNavigation.Core.Ports;
 using IndoorNavigation.Core.Venue;
 
@@ -105,6 +106,59 @@ namespace IndoorNavigation.Core.Routing
         }
 
         /// <summary>
+        /// How the drawn route meets the user (build 23), the same for the 2D map and the camera view.
+        /// When the user can see the next node, the route is drawn straight from their feet to the
+        /// farthest node ahead that they can walk to in a line, skipping the junctions in between
+        /// (<see cref="RouteSmoothing.ShortcutClear"/>: no wall in the way, and no closer to the walls
+        /// than the route there): so the track points where to go instead of first stepping sideways
+        /// onto the route line and then turning (build 22 test, VR lab). Doors, stairs, lifts and the
+        /// destination are never skipped. Otherwise, as in build 22, a short line joins the user to
+        /// their place on the route when no wall is between, and through a wall the drawing starts on the route.
+        /// </summary>
+        public static RouteJoin Join(Route route, int nextNodeIndex, PlanPose pose, FloorPlan plan, NavigationTuning tuning = null)
+        {
+            tuning = tuning ?? NavigationTuning.Default;
+            RouteSnap snap = Snap(route, nextNodeIndex, pose, tuning);
+            if (!snap.OnRoute) return new RouteJoin(RouteJoinKind.None, snap, snap.NextIndex, 0);
+            int next = snap.NextIndex;
+            GraphNode first = route.Nodes[next];
+            if (first.Floor == pose.Floor && LineOfSight.Clear(plan, pose.X, pose.Z, first.X, first.Z)
+                && (plan == null || RouteSmoothing.Clearance(plan, pose.X, pose.Z, first.X, first.Z, LineOfSight.IgnoreNearMetres, pose.X, pose.Z) > 0))
+            {
+                int aim = next;
+                var points = new List<(double X, double Z)> { (pose.X, pose.Z), (snap.X, snap.Z), (first.X, first.Z) };
+                for (int k = next + 1; k < route.Nodes.Count && RouteSmoothing.Skippable(route.Nodes[k - 1], pose.Floor); k++)
+                {
+                    GraphNode node = route.Nodes[k];
+                    if (node.Floor != pose.Floor) break;
+                    points.Add((node.X, node.Z));
+                    if (plan != null && RouteSmoothing.ShortcutClear(plan, points, tuning, ignoreNearStart: true)) aim = k;
+                }
+
+                GraphNode target = route.Nodes[aim];
+                return new RouteJoin(RouteJoinKind.Direct, snap, aim, RouteGraph.PlanDistance(pose.X, pose.Z, target.X, target.Z));
+            }
+
+            return JoinsUser(plan, pose, snap, tuning)
+                ? new RouteJoin(RouteJoinKind.LeadIn, snap, next, snap.OffRouteMetres)
+                : new RouteJoin(RouteJoinKind.None, snap, next, 0);
+        }
+
+        /// <summary>Metres along the route from node <paramref name="index"/> to the end; stairs and lift rides count 0.</summary>
+        public static double MetresFrom(Route route, int index)
+        {
+            double metres = 0;
+            if (route == null) return metres;
+            for (int i = Math.Max(0, index); i < route.Nodes.Count - 1; i++)
+            {
+                GraphNode a = route.Nodes[i], b = route.Nodes[i + 1];
+                if (a.Floor == b.Floor) metres += RouteGraph.PlanDistance(a.X, a.Z, b.X, b.Z);
+            }
+
+            return metres;
+        }
+
+        /// <summary>
         /// True when the user is off the route: no leg ahead on their floor, farther than
         /// <see cref="NavigationTuning.RerouteMetres"/> from it, or with a wall between them and the route
         /// (a parallel corridor is off the route however close it is).
@@ -136,5 +190,41 @@ namespace IndoorNavigation.Core.Routing
 
         /// <summary>How far the user stands from the route line.</summary>
         public double OffRouteMetres { get; }
+    }
+
+    public enum RouteJoinKind
+    {
+        /// <summary>The drawing starts on the route, at the user's place on it (a wall is between, or no leg on this floor).</summary>
+        None,
+
+        /// <summary>A short line from the user to their place on the route, then along it.</summary>
+        LeadIn,
+
+        /// <summary>Straight from the user to node <see cref="RouteJoin.AimIndex"/>, then along the route.</summary>
+        Direct,
+    }
+
+    /// <summary>Where the drawn route starts for the user (<see cref="RouteProgress.Join"/>).</summary>
+    public readonly struct RouteJoin
+    {
+        public RouteJoin(RouteJoinKind kind, RouteSnap snap, int aimIndex, double joinMetres)
+        {
+            Kind = kind;
+            Snap = snap;
+            AimIndex = aimIndex;
+            JoinMetres = joinMetres;
+        }
+
+        public RouteJoinKind Kind { get; }
+        public RouteSnap Snap { get; }
+
+        /// <summary>The first route node drawn after the start: the node aimed at, or the next node after the snap.</summary>
+        public int AimIndex { get; }
+
+        /// <summary>Length of the line drawn from the user (to the node aimed at, or to the snap); 0 when the drawing starts on the route.</summary>
+        public double JoinMetres { get; }
+
+        /// <summary>True when the drawing starts at the user's feet.</summary>
+        public bool FromUser => Kind != RouteJoinKind.None;
     }
 }

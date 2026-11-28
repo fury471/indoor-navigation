@@ -174,6 +174,33 @@ namespace IndoorNavigation.Core.Tests
             CornersMarked = 0;
         }
 
+        /// <summary>When set, the next <see cref="SetPosition"/> is refused with this message.</summary>
+        public string FailNextSet { get; set; }
+
+        public bool CameraDenied { get; set; }
+
+        public bool SetPosition(PlanPose pose)
+        {
+            if (FailNextSet != null)
+            {
+                FixMessage = FailNextSet;
+                FailNextSet = null;
+                return false;
+            }
+
+            FixingDoor = null;
+            CornersMarked = 0;
+            Pose = pose;
+            if (State != PositionState.Found)
+            {
+                State = PositionState.Found;
+                StateChanged?.Invoke(State);
+            }
+
+            PoseChanged?.Invoke(pose);
+            return true;
+        }
+
         public void SetFound(PlanPose pose)
         {
             Pose = pose;

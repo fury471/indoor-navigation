@@ -99,7 +99,50 @@ namespace IndoorNavigation.UI
                     areaCentreX + ((x0 - areaCentreX) * zoom) + panX,
                     areaCentreY + ((y0 - areaCentreY) * zoom) + panY);
             }
+
+            /// <summary>Element pixels back to plan metres: the inverse of <see cref="ToScreen"/>.</summary>
+            public (double X, double Z) ToPlan(Vector2 screen)
+            {
+                double x0 = areaCentreX + ((screen.x - panX - areaCentreX) / zoom);
+                double y0 = areaCentreY + ((screen.y - panY - areaCentreY) / zoom);
+                double a = (x0 - cx) / baseScale, b = (y0 - cy) / baseScale;
+                return (px + (a * cos) + (b * sin), pz - (a * sin) + (b * cos));
+            }
         }
+
+        /// <summary>A place shown on the map for choosing (screens 4d, 6).</summary>
+        public readonly struct Marker
+        {
+            public Marker(double x, double z, bool selected)
+            {
+                X = x;
+                Z = z;
+                Selected = selected;
+            }
+
+            public double X { get; }
+            public double Z { get; }
+            public bool Selected { get; }
+        }
+
+        /// <summary>Pins to draw on this floor (4d, 6); empty for none.</summary>
+        public IReadOnlyList<Marker> Markers { get; set; } = Array.Empty<Marker>();
+
+        /// <summary>A position being set by hand (1c): a dot, with an arrow when a heading has been chosen.</summary>
+        public (double X, double Z, double? Heading)? Placing { get; set; }
+
+        /// <summary>A short tap on the map, in plan metres on the floor shown (1c, 6).</summary>
+        public event Action<double, double> Tapped;
+
+        /// <summary>A short tap on a marker, by its index in <see cref="Markers"/> (4d, 6).</summary>
+        public event Action<int> MarkerTapped;
+
+        /// <summary>Frames the floor's whole plan rather than the route (1c, 6), until a route is shown.</summary>
+        public bool WholeFloor { get; set; }
+
+        private const float TapSlopPixels = 10f;
+        private const float MarkerHitPixels = 26f;
+        private float moved;
 
         private VenuePackage venue;
         private Route route;
@@ -110,6 +153,9 @@ namespace IndoorNavigation.UI
         private double fovDegrees = 60;
         private bool uncertain;
         private bool otherFloor;
+
+        /// <summary>The session's route-following settings, so the map joins the dot to the route as the camera view does.</summary>
+        public NavigationTuning Tuning { get; set; }
         private Vector2 pan;
         private float zoom = 1;
         private readonly Dictionary<int, Vector2> pointers = new Dictionary<int, Vector2>();
@@ -144,6 +190,8 @@ namespace IndoorNavigation.UI
             pickingMode = PickingMode.Position;
             RegisterCallback<PointerDownEvent>(e =>
             {
+                if (pointers.Count == 0) moved = 0;
+
                 pointers[e.pointerId] = e.position;
                 this.CapturePointer(e.pointerId);
                 interaction(true);
@@ -153,6 +201,8 @@ namespace IndoorNavigation.UI
             {
                 if (!pointers.TryGetValue(e.pointerId, out Vector2 before)) return;
                 Vector2 now = e.position;
+                moved += (now - before).magnitude;
+                if (pointers.Count > 1) moved = float.MaxValue; // a pinch is never a tap
                 if (pointers.Count == 1) pan += now - before;
                 else foreach (var other in pointers)
                 {
@@ -171,7 +221,12 @@ namespace IndoorNavigation.UI
                 if (this.HasPointerCapture(id)) this.ReleasePointer(id);
                 if (pointers.Count == 0) interaction(false);
             };
-            RegisterCallback<PointerUpEvent>(e => release(e.pointerId));
+            RegisterCallback<PointerUpEvent>(e =>
+            {
+                bool tap = pointers.Count == 1 && pointers.ContainsKey(e.pointerId) && moved < TapSlopPixels;
+                release(e.pointerId);
+                if (tap) OnTap(e.localPosition);
+            });
             RegisterCallback<PointerCancelEvent>(e => release(e.pointerId));
             RegisterCallback<PointerCaptureOutEvent>(e => release(e.pointerId));
             RegisterCallback<WheelEvent>(e =>
@@ -179,6 +234,33 @@ namespace IndoorNavigation.UI
                 zoom = Mathf.Clamp(zoom * Mathf.Pow(1.1f, -e.delta.y / 3), 0.6f, 5f);
                 PlaceLabels(); MarkDirtyRepaint(); e.StopPropagation();
             });
+        }
+
+        /// <summary>A tap: the nearest marker within reach, else the plan point under the finger.</summary>
+        private void OnTap(Vector2 local)
+        {
+            if (!TryMapping(out ScreenTransform map)) return;
+            int best = -1;
+            float nearest = MarkerHitPixels;
+            for (int i = 0; i < Markers.Count; i++)
+            {
+                Vector2 pin = map.ToScreen(Markers[i].X, Markers[i].Z) + new Vector2(0, -14f); // the pin's head
+                float d = Vector2.Distance(pin, local);
+                if (d < nearest)
+                {
+                    nearest = d;
+                    best = i;
+                }
+            }
+
+            if (best >= 0 && MarkerTapped != null)
+            {
+                MarkerTapped(best);
+                return;
+            }
+
+            (double x, double z) = map.ToPlan(local);
+            Tapped?.Invoke(x, z);
         }
 
         public void Recentre()
@@ -237,7 +319,7 @@ namespace IndoorNavigation.UI
                 return; // follows you at a fixed scale
             }
 
-            if (route != null)
+            if (route != null && !WholeFloor)
             {
                 foreach (GraphNode node in route.Nodes)
                 {
@@ -323,6 +405,7 @@ namespace IndoorNavigation.UI
             FloorPlan plan = Plan;
             if (plan != null) DrawPlan(painter, plan, map);
             if (route != null) DrawRoute(painter, map);
+            DrawMarkers(painter, map);
 
             if (you.HasValue && you.Value.Floor == floor)
             {
@@ -339,6 +422,51 @@ namespace IndoorNavigation.UI
                     Dot(painter, at, 7f, You, 3f);
                 }
             }
+        }
+
+        /// <summary>
+        /// Places to choose (4d, 6): slate pins, the chosen one in the destination orange and drawn last,
+        /// so the cards and the pins can be matched by tapping either. 1c: the position being set, as the blue
+        /// dot, with an arrow the way the user faces once they have shown it.
+        /// </summary>
+        private void DrawMarkers(Painter2D painter, ScreenTransform map)
+        {
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int i = 0; i < Markers.Count; i++)
+                {
+                    Marker m = Markers[i];
+                    if (m.Selected != (pass == 1)) continue;
+                    Vector2 tip = map.ToScreen(m.X, m.Z);
+                    if (m.Selected) Pin(painter, tip);
+                    else
+                    {
+                        painter.strokeColor = Muted;
+                        painter.lineWidth = 2.5f;
+                        Line(painter, tip + new Vector2(0, -4f), tip);
+                        Dot(painter, tip + new Vector2(0, -14f), 10f, Muted, 2.5f);
+                    }
+                }
+            }
+
+            if (!Placing.HasValue) return;
+            (double px, double pz, double? heading) = Placing.Value;
+            Vector2 at = map.ToScreen(px, pz);
+            if (heading.HasValue)
+            {
+                float a = (float)((heading.Value + Rotation()) * Math.PI / 180.0);
+                var dir = new Vector2(Mathf.Sin(a), -Mathf.Cos(a));
+                var side = new Vector2(-dir.y, dir.x);
+                Vector2 head = at + dir * 34f;
+                painter.strokeColor = You;
+                painter.lineWidth = 4f;
+                painter.lineCap = LineCap.Round;
+                Line(painter, at, head);
+                Line(painter, head, head - dir * 10f + side * 8f);
+                Line(painter, head, head - dir * 10f - side * 8f);
+            }
+
+            Dot(painter, at, 8f, You, 3f);
         }
 
         private void DrawPlan(Painter2D painter, FloorPlan plan, ScreenTransform map)
@@ -434,35 +562,41 @@ namespace IndoorNavigation.UI
         {
             painter.lineCap = LineCap.Round;
 
-            // The route starts where you are on it (RouteProgress.Snap), as map apps join the dot to the
-            // route line, so it never cuts from the dot to the next node through a wall. Walked part grey
-            // (blueprint legend: Already walked), the way ahead teal, with a white casing for legibility.
+            // The walked part ends where you are on the route (RouteProgress.Snap). The way ahead starts at
+            // the dot by the camera view's rule (RouteProgress.Join, build 23): straight to the farthest
+            // node you can walk to in a line, or joined to the route line; through a wall it starts on the
+            // route. Walked part grey (blueprint legend: Already walked), the way ahead teal, with a white
+            // casing for legibility.
             PlanPose? here = WalkedEnd();
-            RouteSnap snap = here.HasValue ? RouteProgress.Snap(route, Math.Max(0, nextNode), here.Value) : default;
+            RouteSnap snap = here.HasValue ? RouteProgress.Snap(route, Math.Max(0, nextNode), here.Value, Tuning) : default;
             bool navigating = nextNode > 0 && nextNode < route.Nodes.Count && snap.OnRoute;
             PlanPose? at = snap.OnRoute ? new PlanPose(floor, snap.X, snap.Z, 0) : (PlanPose?)null;
-            int ahead = snap.OnRoute ? snap.NextIndex : 0;
-            bool leadIn = here.HasValue && !uncertain && RouteProgress.JoinsUser(Plan, here.Value, snap); // the camera view's rule too
-            PlanPose? from = leadIn ? here : null;
+            int walked = snap.OnRoute ? snap.NextIndex : 0;
+            RouteJoin join = here.HasValue && !uncertain && snap.OnRoute
+                ? RouteProgress.Join(route, Math.Max(0, nextNode), here.Value, Plan, Tuning)
+                : new RouteJoin(RouteJoinKind.None, snap, walked, 0);
+            int ahead = snap.OnRoute ? join.AimIndex : 0;
+            PlanPose? from = join.FromUser ? here : null;
+            PlanPose? start = join.Kind == RouteJoinKind.Direct ? null : at;
 
             painter.strokeColor = Color.white;
             painter.lineWidth = 9f;
-            if (navigating) RoutePath(painter, map, 0, ahead - 1, null, at);
-            RoutePath(painter, map, ahead, route.Nodes.Count - 1, at, null, from);
+            if (navigating) RoutePath(painter, map, 0, walked - 1, null, at);
+            RoutePath(painter, map, ahead, route.Nodes.Count - 1, start, null, from);
             painter.lineWidth = 5f;
             if (navigating)
             {
                 painter.strokeColor = Walked;
-                RoutePath(painter, map, 0, ahead - 1, null, at);
+                RoutePath(painter, map, 0, walked - 1, null, at);
             }
 
             painter.strokeColor = uncertain ? new Color32(0xB3, 0xD7, 0xD4, 255) : Accent;
-            RoutePath(painter, map, ahead, route.Nodes.Count - 1, at, null, from);
+            RoutePath(painter, map, ahead, route.Nodes.Count - 1, start, null, from);
 
             // Build 21: the route starts at the dot. Off the line, the way to it is part of the route when
             // nothing stands between (as map apps join you to the route); through a wall it stays a dotted
             // hint, never a solid line through the wall.
-            if (snap.OnRoute && snap.OffRouteMetres > 0.8 && !leadIn)
+            if (snap.OnRoute && snap.OffRouteMetres > 0.8 && !join.FromUser)
                 Dotted(painter, map.ToScreen(here.Value.X, here.Value.Z), map.ToScreen(snap.X, snap.Z));
 
             // Floor connection badge where the route leaves this floor (blueprint legend).

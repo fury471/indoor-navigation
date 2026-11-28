@@ -30,7 +30,19 @@ namespace IndoorNavigation.UI.Screens
             common = Find<VisualElement>("common");
             Find<Button>("change").clicked += () => RunAsync(Session.ChangeBuildingAsync());
             search.clicked += () => RunAsync(Session.AskAsync(request.value));
-            Find<Button>("browse").clicked += () => Session.BrowsePlaces();
+            Button browse = Find<Button>("browse");
+            browse.clicked += () => Session.BrowsePlaces();
+            // 6 · Choose a place on the map (build 23).
+            // The two ways to browse share one row, so the footer stays two rows tall on short phones.
+            var row = new VisualElement();
+            row.AddToClassList("row");
+            browse.parent.Insert(browse.parent.IndexOf(browse), row);
+            row.Add(browse);
+            browse.AddToClassList("half-button");
+            var onMap = new Button(Session.ChoosePlaceOnMap) { text = "Choose on map" };
+            onMap.AddToClassList("button");
+            onMap.AddToClassList("half-button");
+            row.Add(onMap);
             // Examples of described needs: a tap fills the field, so the visitor can edit before searching.
             VisualElement examples = Find<VisualElement>("examples");
             foreach (string example in new[] { "Where can I print?", "I need to charge my phone", "Where is the nearest toilet?" })

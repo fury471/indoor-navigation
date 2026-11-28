@@ -56,9 +56,35 @@ Different from the blueprint on purpose: the floor picker is a bottom sheet, not
 
 ## Remaining blueprint work
 
-The blueprint is broader than the working app. Welcome/camera-permission screens, map-based place selection and manual position assignment, off-route replanning, report submission, destination photos, real downloads/cache recovery and the remote natural-language service remain separate work. The present refinement does not pretend those services exist. Common-place browsing uses catalogue text; it does not infer missing facilities or offer an unimplemented map picker.
+Updated 28 Nov (build 23): the welcome and camera-permission screens, choosing a place on the map, setting the position by hand, off-route replanning, reports, destination photos and the saved version are built (pass 3 below). Still separate work: real downloads from a venue service, and the natural-language search with a language model (3, 3b). The app does not pretend those services exist: search uses the building's catalogue, and reports stay on the phone.
+
+## Pass 3 (build 23, 28 November 2026)
+
+Build 22 was tested on the iPhone (28 Nov). The route bent where the corridor ran straight, and the instruction card read "Walk to the next turn" with one arrow for every step. Fury asked for the rest of the blueprint, as a minimum viable product without the language model. Decision record 18 gives the reasons and sources.
+
+| Blueprint | Build 23 |
+|---|---|
+| Instruction card (p. 7, 15): manoeuvre title, "In 20 m, through the open door", matching icon; tap for 5c | `Manoeuvres` from the route: slight, turn, sharp, turn around, door, stairs up/down, lift, arrive; the distance along the route; doors joined to their turn. 5c lists the same steps |
+| A: a bent turn arrow at the turn | A turn sign at the next turn within 15 m in sight (`ArRouteOverlay.ShowTurn`) |
+| 0 Welcome | First start only, over V1 |
+| 0b Camera access off | On screen 1: Open Settings, or Continue without camera (a hand-set dot) |
+| 1b Room not recognised | The reminder after the waiting time is titled so, with "Set my position on the map" |
+| 1c Set your position on the map | Screen 1c: tap where you stand, then a spot ahead; "I'm here" fixes the position from one point and a heading |
+| 4d Suggestions on the map; 6 Choose a place on the map; 6b Place details | One map view of the current places, one floor at a time; a pin opens the details with Route here and Report wrong information |
+| B4, E2, F (found), G (Found it), H (sent): toasts | `SessionNotice`, shown for 4 s at the top of any screen |
+| H Report a problem | Category, a few words, Send; kept in the session log on the phone |
+| G with photo | The package's photo of the place when there is one; the map otherwise |
+| V3b Use the saved version | Offered when the update or download failed before anything was loaded |
+
+Not built: the clarifying question and the described-need search with a language model (3, 3b). The local catalogue search stays.
+
+Different from the blueprint on purpose:
+- 1c asks for two taps, not a dial to turn, because one thumb can tap a door it can see more surely than it can turn an arrow.
+- Reports stay on the phone, since there is no service to send them to.
 
 ## Next device check
+
+For build 23, use the checklist in `Docs/device-tests.md`. The list below is pass 2's.
 
 1. Choose IKDC, inspect coverage, locate as usual, and search for Toilet 1.
 2. Preview the route, inspect its text steps and start. Check the first-start tip and the Avoid stairs switch.

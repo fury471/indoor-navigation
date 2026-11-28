@@ -96,6 +96,17 @@ namespace IndoorNavigation.Core.Ports
 
         void CancelDoorFix();
 
+        /// <summary>
+        /// 1c: the user has put themselves on the plan and turned the arrow the way they face. The
+        /// position is then Found there, and tracking carries on from it. A rougher fix than a door's
+        /// (the tap and the arrow err by about a metre and some degrees), for when nothing else works.
+        /// False, with <see cref="FixMessage"/> saying why, when it cannot be set now.
+        /// </summary>
+        bool SetPosition(PlanPose pose);
+
+        /// <summary>0b: true when the camera may not be used (access turned off in Settings).</summary>
+        bool CameraDenied { get; }
+
         void Stop();
     }
 }

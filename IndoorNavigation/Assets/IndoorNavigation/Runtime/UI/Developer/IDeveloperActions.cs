@@ -13,6 +13,9 @@ namespace IndoorNavigation.UI.Developer
         void DownloadFails();
         void PositionFound();
         void PositionLost();
+
+        /// <summary>0b: pretends camera access was turned off, or on again (placeholder position only).</summary>
+        void ToggleCamera();
         void Raise();
         void Lower();
         void AskQuestion();

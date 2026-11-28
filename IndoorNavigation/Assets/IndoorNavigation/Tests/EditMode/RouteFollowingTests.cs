@@ -76,15 +76,19 @@ namespace IndoorNavigation.Core.Tests
             Assert.IsTrue(RouteProgress.IsOff(null, new PlanPose(2, 4, 0, 0), RouteProgress.Snap(route, 1, new PlanPose(2, 4, 0, 0))), "On another floor than the route ahead.");
         }
 
+        /// <summary>The corridor ShortLegs runs along: 4 m wide, from z = -1.5 to z = 2.5.</summary>
+        private static FloorPlan Corridor() => Plan((-1, -1.5, 19, -1.5), (-1, 2.5, 19, 2.5));
+
         [Test]
         public void TheRouteAhead_StartsAtTheUser_UnlessAWallStandsBetween()
         {
             var pose = new PlanPose(1, 4, 1.5, 0);
 
-            List<(double X, double Z)> open = RouteAhead.Points(ShortLegs(), 1, pose, null, out double leadIn);
+            List<(double X, double Z)> open = RouteAhead.Points(ShortLegs(), 1, pose, Corridor(), out double leadIn);
             Assert.AreEqual((4.0, 1.5), open[0], "From the user's feet ...");
-            Assert.AreEqual((4.0, 0.0), open[1], "... to their place on the route.");
-            Assert.AreEqual(1.5, leadIn, 1e-9);
+            Assert.AreEqual((18.0, 0.0), open[1], "... straight down the corridor to the last node in a line (build 23), not first sideways onto the route.");
+            Assert.AreEqual(2, open.Count);
+            Assert.AreEqual(Math.Sqrt((14 * 14) + (1.5 * 1.5)), leadIn, 1e-9);
 
             List<(double X, double Z)> walled = RouteAhead.Points(ShortLegs(), 1, pose, Plan((0, 0.8, 20, 0.8)), out double none);
             Assert.AreEqual((4.0, 0.0), walled[0], "Never a line through a wall.");
@@ -97,7 +101,62 @@ namespace IndoorNavigation.Core.Tests
             var pose = new PlanPose(1, 4, 1.5, 0);
             ArGuidanceFrame frame = ArGuidance.Plan(ShortLegs(), 1, pose, null);
 
-            Assert.AreEqual(1.5 + 14.0, frame.MetresToDestination, 1e-9, "1.5 m to the line, then 14 m along it to g.");
+            Assert.AreEqual(2.5 + 12.0, frame.MetresToDestination, 1e-9, "2.5 m straight to c, then 12 m along the route to g.");
+
+            frame = ArGuidance.Plan(ShortLegs(), 1, pose, Plan((0, 0.8, 20, 0.8)));
+            Assert.AreEqual(2.0 + 12.0, frame.MetresToDestination, 1e-9, "Through a wall: from the user's place on the route, 2 m to c.");
+        }
+
+        [Test]
+        public void Join_NeverSkipsADoor()
+        {
+            var route = new Route(new[] { J("a", 0, 0), J("b", 3, 0), new GraphNode("door", NodeKind.Door, 1, 6, 0), J("c", 9, 0) }, 9, false, false);
+
+            RouteJoin join = RouteProgress.Join(route, 1, new PlanPose(1, 1, 1, 0), Corridor());
+
+            Assert.AreEqual(RouteJoinKind.Direct, join.Kind);
+            Assert.AreEqual(2, join.AimIndex, "Straight to the door, past b; never past the door.");
+        }
+
+        [Test]
+        public void Straighten_TakesOutAZigzag_InACorridor()
+        {
+            // Junctions placed by hand half a metre either side of the middle (build 22 test, floor 3).
+            var route = new Route(new[]
+            {
+                J("a", 0, 0.5), J("b", 4, 1.0), J("c", 8, 0.0), J("d", 12, 1.0), J("e", 16, 0.5), new GraphNode("door", NodeKind.Door, 1, 18, 0.5),
+            }, 18, false, false);
+
+            Route straight = RouteSmoothing.Straighten(route, f => Corridor());
+
+            CollectionAssert.AreEqual(new[] { "a", "door" }, straight.Nodes.Select(n => n.Id).ToArray());
+            Assert.AreEqual(18.0, straight.LengthMetres, 1e-9);
+        }
+
+        [Test]
+        public void Straighten_KeepsACornerWhereTheShortcutWouldGrazeTheWall()
+        {
+            // An L: east along z in [-1.2, 1.2], then south along x in [8.8, 11.2]; the inner corner is at (8.8, 1.2).
+            FloorPlan l = Plan((-1, -1.2, 11.2, -1.2), (11.2, -1.2, 11.2, 20), (-1, 1.2, 8.8, 1.2), (8.8, 1.2, 8.8, 20));
+            var route = new Route(new[] { J("a", 6, 0), J("corner", 10, 0), J("c", 10, 1.5) }, 5.5, false, false);
+
+            Assert.AreEqual(3, RouteSmoothing.Straighten(route, f => l).Nodes.Count, "The line a-c passes 0.14 m from the corner; the route there kept 0.75 m.");
+            Assert.AreEqual(2, RouteSmoothing.Straighten(route, f => l, new NavigationTuning(smoothingClearanceMetres: 0)).Nodes.Count, "With no clearance asked, any clear line will do.");
+        }
+
+        [Test]
+        public void Straighten_KeepsDoorsFloorLinksAndTheUser_AndNeedsAPlan()
+        {
+            FloorPlan open = Plan((0, 50, 1, 50));
+            var route = new Route(new[]
+            {
+                new GraphNode(Route.UserNodeId, NodeKind.Junction, 1, 0, 0), J("a", 2, 0.3), new GraphNode("door", NodeKind.Door, 1, 5, 0),
+                new GraphNode("s1", NodeKind.Stairs, 1, 8, 0), new GraphNode("s2", NodeKind.Stairs, 2, 8, 0), J("b", 12, 0.4, 2), J("c", 20, 0, 2),
+            }, 20, true, false);
+
+            Route straight = RouteSmoothing.Straighten(route, f => open);
+            CollectionAssert.AreEqual(new[] { Route.UserNodeId, "door", "s1", "s2", "c" }, straight.Nodes.Select(n => n.Id).ToArray());
+            Assert.AreSame(route, RouteSmoothing.Straighten(route, f => null), "Without walls there is nothing to check a shortcut against.");
         }
 
         [Test]
@@ -122,6 +181,72 @@ namespace IndoorNavigation.Core.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => new NavigationTuning(rerouteSeconds: double.NaN));
             Assert.AreEqual(5.0, NavigationTuning.Default.RerouteMetres);
             Assert.AreEqual(3.0, NavigationTuning.Default.RerouteSeconds);
+        }
+        [Test]
+        public void Manoeuvres_NameTheTurns_JoinADoorToItsTurn_AndEndWithTheArrival()
+        {
+            // East 10 m, a right turn (south, down the plan) to a door 1.5 m on, then 1 m into the room.
+            var route = new Route(new[]
+            {
+                J("you", 0, 0), J("corner", 10, 0), new GraphNode("door", NodeKind.Door, 1, 10, 1.5), new GraphNode("room", NodeKind.Approach, 1, 10, 2.5),
+            }, 12.5, false, false);
+
+            List<Manoeuvre> steps = Manoeuvres.Of(route);
+
+            Assert.AreEqual(2, steps.Count, "The turn, with the door folded into it; the arrival with nothing to add.");
+            Assert.AreEqual(ManoeuvreKind.Right, steps[0].Kind, "East then south on a north-up plan is a right turn.");
+            Assert.IsTrue(steps[0].ThroughDoor);
+            Assert.AreEqual(10.0, steps[0].AtMetres, 1e-9);
+            Assert.AreEqual(ManoeuvreKind.Arrive, steps[1].Kind);
+            Assert.AreEqual(12.5, steps[1].AtMetres, 1e-9);
+        }
+
+        [Test]
+        public void TheCameraView_PutsATurnSign_AtACloseTurnInSight()
+        {
+            var route = new Route(new[] { J("a", 0, 0), J("corner", 10, 0), new GraphNode("end", NodeKind.Approach, 1, 10, 8) }, 18, false, false);
+            List<Manoeuvre> steps = Manoeuvres.Of(route);
+
+            ArGuidanceFrame near = ArGuidance.Plan(route, 1, new PlanPose(1, 2, 0, 90), null, null, steps);
+            Assert.AreEqual(ManoeuvreKind.Right, near.Turn?.Kind);
+            Assert.AreEqual((10.0, 0.0), near.TurnAt);
+
+            ArGuidanceFrame hidden = ArGuidance.Plan(route, 1, new PlanPose(1, 2, 0, 90), Plan((6, -2, 6, 2)), null, steps);
+            Assert.IsNull(hidden.Turn, "A wall hides the corner: no sign.");
+
+            var longRoute = new Route(new[] { J("a", 0, 0), J("corner", 30, 0), new GraphNode("end", NodeKind.Approach, 1, 30, 8) }, 38, false, false);
+            Assert.IsNull(ArGuidance.Plan(longRoute, 1, new PlanPose(1, 2, 0, 90), null, null, Manoeuvres.Of(longRoute)).Turn, "28 m away: not yet.");
+        }
+
+        [Test]
+        public void Manoeuvres_SortTurnsBySize_AndSkipStraightOn()
+        {
+            Assert.IsFalse(Manoeuvres.TryTurn(new[] { J("a", 0, 0), J("b", 10, 0), J("c", 20, 3) }, 1, out _), "17 degrees: straight on.");
+            Assert.IsTrue(Manoeuvres.TryTurn(new[] { J("a", 0, 0), J("b", 10, 0), J("c", 20, -7) }, 1, out ManoeuvreKind slight));
+            Assert.AreEqual(ManoeuvreKind.SlightLeft, slight, "35 degrees towards the top of the plan (north) when heading east: slight left.");
+            Manoeuvres.TryTurn(new[] { J("a", 0, 0), J("b", 10, 0), J("c", 4, 5) }, 1, out ManoeuvreKind sharp);
+            Assert.AreEqual(ManoeuvreKind.SharpRight, sharp, "140 degrees: sharp.");
+            Manoeuvres.TryTurn(new[] { J("a", 0, 0), J("b", 10, 0), J("c", 0, 0.5) }, 1, out ManoeuvreKind back);
+            Assert.AreEqual(ManoeuvreKind.TurnAround, back);
+        }
+
+        [Test]
+        public void Manoeuvres_OneStepPerRide_AndUpcomingCountsTheMetresAlongTheRoute()
+        {
+            var route = new Route(new[]
+            {
+                J("a", 0, 0), new GraphNode("l1", NodeKind.Lift, 1, 5, 0), new GraphNode("l2", NodeKind.Lift, 2, 5, 0),
+                new GraphNode("l3", NodeKind.Lift, 3, 5, 0), J("b", 5, 10, 3), new GraphNode("end", NodeKind.Approach, 3, 15, 10),
+            }, 20, false, true);
+
+            List<Manoeuvre> steps = Manoeuvres.Of(route);
+            Assert.AreEqual(new[] { ManoeuvreKind.LiftUp, ManoeuvreKind.Left, ManoeuvreKind.Arrive }, steps.Select(m => m.Kind).ToArray(),
+                "One ride from floor 1 to 3; out of the lift south, then east: a left turn.");
+            Assert.AreEqual(3, steps[0].ToFloor);
+
+            Manoeuvre next = Manoeuvres.Upcoming(steps, route, 1, new PlanPose(1, 2, 0.5, 90), out double metres);
+            Assert.AreSame(steps[0], next);
+            Assert.AreEqual(3.0, metres, 1e-9, "From the user's place on the route (x = 2) to the lift.");
         }
     }
 

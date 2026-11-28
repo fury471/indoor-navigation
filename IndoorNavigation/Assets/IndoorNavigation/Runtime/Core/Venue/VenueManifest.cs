@@ -38,16 +38,46 @@ namespace IndoorNavigation.Core.Venue
         public double Z { get; }
     }
 
+    /// <summary>
+    /// What the package says about one door of an area's map (package 1.6.2): the name people know
+    /// it by, whether it opens into a room people may start in, and whether Fix position offers it.
+    /// </summary>
+    public sealed class DoorName
+    {
+        public DoorName(string doorId, string name, bool leadsToRoom = false, bool offer = true)
+        {
+            DoorId = doorId;
+            Name = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+            LeadsToRoom = leadsToRoom;
+            Offer = offer;
+        }
+
+        /// <summary>The door's id in its area, such as "d1" (its corners are "d1-left" and "d1-right").</summary>
+        public string DoorId { get; }
+
+        /// <summary>"VR Lab", "Wide Lift"; null when the package gives none.</summary>
+        public string Name { get; }
+
+        public bool LeadsToRoom { get; }
+
+        /// <summary>False for a door that Fix position should not offer (hard to reach, or its corners hidden).</summary>
+        public bool Offer { get; }
+    }
+
     /// <summary>A part of a floor with its own ARKit world map.</summary>
     public sealed class AreaInfo
     {
-        public AreaInfo(string id, int floor, string name, IReadOnlyList<MarkerInfo> markers = null)
+        public AreaInfo(string id, int floor, string name, IReadOnlyList<MarkerInfo> markers = null, IReadOnlyList<DoorName> doors = null)
         {
             Id = id;
             Floor = floor;
             Name = name;
             Markers = markers ?? Array.Empty<MarkerInfo>();
+            Doors = doors ?? Array.Empty<DoorName>();
         }
+
+        /// <summary>The package's names for this area's doors; empty when it names none.</summary>
+        public IReadOnlyList<DoorName> Doors { get; }
 
         public string Id { get; }
         public int Floor { get; }
