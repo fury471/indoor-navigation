@@ -104,8 +104,11 @@ namespace IndoorNavigation.Core.Ports
         /// </summary>
         bool SetPosition(PlanPose pose);
 
-        /// <summary>0b: true when the camera may not be used (access turned off in Settings).</summary>
+        /// <summary>0b: true when the camera may not be used (access turned off or restricted in Settings).</summary>
         bool CameraDenied { get; }
+
+        /// <summary>Raised when <see cref="CameraDenied"/> changes (for example after the iOS permission prompt or in Settings).</summary>
+        event Action CameraChanged;
 
         void Stop();
     }

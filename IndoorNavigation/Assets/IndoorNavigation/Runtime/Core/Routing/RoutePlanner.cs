@@ -126,7 +126,8 @@ namespace IndoorNavigation.Core.Routing
         {
             GraphNode a = graph.Node(edge.FromId);
             GraphNode b = graph.Node(edge.ToId);
-            return RouteGraph.PlanDistance(a.X, a.Z, b.X, b.Z) + FloorChangeCost * System.Math.Abs(a.Floor - b.Floor);
+            double walked = edge.IsFloorLink ? 0 : RouteGraph.PlanDistance(a.X, a.Z, b.X, b.Z);
+            return walked + FloorChangeCost * System.Math.Abs(a.Floor - b.Floor);
         }
 
         private static string ClosestUnvisited(Dictionary<string, double> cost, HashSet<string> done)

@@ -133,6 +133,10 @@ namespace IndoorNavigation.Adapters.Tests
             FloorPlan plan = Load().PlanOf(floor);
             foreach (PlanDoor door in plan.Doors)
             {
+                // Package 1.6.2 (decision record 18): floor 2's lift doors stay stacked with floors 1 and 3,
+                // while the floor 2 booking-screen drawing places the lift fronts 0.5-0.8 m north (site check open).
+                if (floor == 2 && (door.Id == "lift-wide" || door.Id == "lift-narrow")) continue;
+
                 // Walk through the middle of the doorway, 0.6 m each side: no wall may stand in the way.
                 PlanPoint a = door.Corners.A, b = door.Corners.B;
                 double mx = (a.X + b.X) / 2, mz = (a.Z + b.Z) / 2, len = door.Corners.Length;
@@ -323,6 +327,41 @@ namespace IndoorNavigation.Adapters.Tests
             Assert.AreEqual("stairs-s1", Find(venue, "stairs")[0], "The shorter name is the closer match.");
             Assert.AreEqual(3, venue.FindPlace(Find(venue, "floor 3")[0]).Floor, "A single digit counts.");
             Assert.AreEqual("lifts-1", Find(venue, "elevator")[0]);
+        }
+
+        [Test]
+        public void Search_WithAvoidStairs_ExcludesPlacesWithoutStepFreeAccess()
+        {
+            var manifest = new VenueManifest(
+                "sample-venue", "Sample", "1.0.0", "1.0.0",
+                new[] { new FloorInfo(1, "Floor 1") },
+                new[] { new AreaInfo("a1", 1, "Floor 1") },
+                "a1",
+                new[] { new PackageFile("catalogue.json", 1, "x"), new PackageFile("graph.json", 1, "x") });
+            var places = new[]
+            {
+                new Place("printer", PlaceKind.Object, "Black-and-white printer", "printer", floor: 1, approachNodeId: "n-printer"),
+                new Place("colour-printer", PlaceKind.Object, "Colour printer", "printer", floor: 1, approachNodeId: "n-colour"),
+            };
+            var nodes = new[]
+            {
+                new GraphNode("a1", NodeKind.Junction, 1, 0, 0),
+                new GraphNode("n-printer", NodeKind.Approach, 1, 5, 0),
+                new GraphNode("n-colour", NodeKind.Approach, 1, 0, 5),
+            };
+            var edges = new[]
+            {
+                new GraphEdge("a1", "n-printer", EdgeKind.Corridor, stepFree: true),
+                new GraphEdge("a1", "n-colour", EdgeKind.Door, stepFree: false),
+            };
+            var venue = new VenuePackage(manifest, places, new RouteGraph(nodes, edges));
+
+            SearchAnswer all = PlaceholderPlaceSearch.SearchCatalogue(venue, new SearchRequest("sample-venue", "1.0.0", "printer", null, false));
+            CollectionAssert.AreEquivalent(new[] { "printer", "colour-printer" }, all.Suggestions.Select(s => s.PlaceId).ToArray());
+
+            SearchAnswer stepFree = PlaceholderPlaceSearch.SearchCatalogue(venue, new SearchRequest("sample-venue", "1.0.0", "printer", null, true));
+            CollectionAssert.AreEqual(new[] { "printer" }, stepFree.Suggestions.Select(s => s.PlaceId).ToArray(),
+                "AvoidStairs filters out places whose only route has steps.");
         }
     }
 }

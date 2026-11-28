@@ -9,8 +9,9 @@
             <ui:Label text="No recorded place matches" class="strong" />
             <ui:Label name="no-match-text" class="body" />
         </ui:VisualElement>
-        <ui:Label text="Suggestions come only from the building's records." class="small" />
-        <ui:Button name="browse" text="Browse all places" class="button" />
+        <ui:VisualElement name="no-match-spacer" class="spacer" />
+        <ui:Label name="footnote" text="Suggestions come only from the building's records." class="small footnote" />
+        <ui:Button name="browse" text="Browse list" class="button" />
         <ui:Button name="refine" text="Refine search" class="button" />
         <ui:Button name="edit" text="Edit search" class="button" />
     </ui:VisualElement>

@@ -34,7 +34,7 @@
             <ui:VisualElement class="sheet-handle" />
             <ui:VisualElement name="floor-card">
                 <ui:Label name="floor-question" class="sheet-title" />
-                <ui:Label text="Confirm at the top of the stairs or after leaving the lift." class="small" />
+                <ui:Label name="floor-detail" text="Confirm at the top of the stairs or after leaving the lift." class="small" />
                 <ui:Button name="confirm-floor" class="button button--primary" />
             </ui:VisualElement>
             <ui:VisualElement name="position-banner" class="sheet-copy">
@@ -58,7 +58,7 @@
         <ui:VisualElement name="end-confirm" class="overlay">
             <ui:VisualElement class="sheet dialog-sheet">
                 <ui:Label text="End this route?" class="sheet-title" />
-                <ui:Label text="You can find the place again from search." class="small dialog-text" />
+                <ui:Label name="end-detail" text="You can find the place again from search." class="small dialog-text" />
                 <ui:Button name="keep-going" text="Keep going" class="button button--primary" />
                 <ui:Button name="end" text="End route" class="button button--danger" />
             </ui:VisualElement>

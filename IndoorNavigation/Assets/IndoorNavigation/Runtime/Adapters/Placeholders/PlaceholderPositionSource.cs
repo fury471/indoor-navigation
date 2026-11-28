@@ -99,7 +99,21 @@ namespace IndoorNavigation.Adapters.Placeholders
         }
 
         /// <summary>The Editor has no camera permission to lose; the developer panel can pretend it is off.</summary>
-        public bool CameraDenied { get; set; }
+        public bool CameraDenied
+        {
+            get => cameraDenied;
+            set
+            {
+                if (cameraDenied == value) return;
+                cameraDenied = value;
+                if (value) TryingMap = false;
+                CameraChanged?.Invoke();
+            }
+        }
+
+        public event Action CameraChanged;
+
+        private bool cameraDenied;
 
         /// <summary>"Position found": the room was recognised at the current pose.</summary>
         public void SetFound()

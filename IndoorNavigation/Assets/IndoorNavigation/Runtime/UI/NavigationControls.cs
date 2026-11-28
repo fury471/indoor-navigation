@@ -321,6 +321,7 @@ namespace IndoorNavigation.UI
             badge.text = session.View.FloorShown.ToString();
             floors.tooltip = "Choose floor. Viewing " + Wording.Floor(session.View.FloorShown);
             if (hold == null) return;
+            ScreenPresenter.SetVisible(hold, session.ArAvailable);
             hold.EnableInClassList("map-control--on", session.View.HoldView);
             hold.tooltip = session.View.HoldView ? "View held. Tap to resume tilt switching" : "Hold this view";
         }
@@ -474,7 +475,19 @@ namespace IndoorNavigation.UI
             string[] tips = { "Hold the phone up at chest height.", "Point at walls, doors and signs, not the floor.", "Move slowly, or stand still for a moment.", "Make sure the room is well lit." };
             VisualElement card = ListRows.Card(content);
             for (int i = 0; i < tips.Length; i++) ListRows.Info(card, ListRows.Number((i + 1).ToString()), tips[i], null).AddToClassList("list-row--plain");
-            Action(footer, "Fix my position at a door", () => { Close(); session.FixPosition(); });
+            var row = new VisualElement();
+            row.AddToClassList("row");
+            footer.Add(row);
+            if (!session.CameraDenied)
+            {
+                Button atDoor = Action(row, "Fix at a door", () => { Close(); session.FixPosition(); });
+                atDoor.name = "tips-door";
+                atDoor.AddToClassList("half-button");
+            }
+
+            Button onMap = Action(row, session.CameraDenied ? "Set my position on the map" : "Set on map", () => { Close(); session.OpenSetOnMap(); });
+            onMap.name = "tips-map";
+            onMap.AddToClassList("half-button");
         }
 
         public static Label Text(VisualElement parent, string value, string className)

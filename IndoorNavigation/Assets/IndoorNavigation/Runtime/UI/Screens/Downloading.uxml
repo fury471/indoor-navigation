@@ -16,7 +16,7 @@
             <ui:Label name="error" class="warning-text" />
         </ui:VisualElement>
         <ui:VisualElement class="spacer" />
-        <ui:Label text="Next, the app asks to use the camera so it can find where you are." class="small" />
+        <ui:Label name="footer-note" text="Next, the app asks to use the camera so it can find where you are." class="small" />
         <ui:Button name="retry" text="Try again" class="button button--primary" />
         <ui:Button name="cancel" text="Cancel" class="button" />
     </ui:VisualElement>

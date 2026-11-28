@@ -248,6 +248,37 @@ namespace IndoorNavigation.Core.Tests
             Assert.AreSame(steps[0], next);
             Assert.AreEqual(3.0, metres, 1e-9, "From the user's place on the route (x = 2) to the lift.");
         }
+
+        [Test]
+        public void Manoeuvres_KeepATurnAfterAShortIntermediateKink_AndIgnoreTinyStartOffset()
+        {
+            // An interior sub-0.3 m leg before or after a corner walks back to the corridor node so one 90-degree turn stays.
+            var kinkBefore = new Route(new[]
+            {
+                J("start", 0, 0), J("kink", 9.85, 0), J("corner", 10, 0), new GraphNode("end", NodeKind.Approach, 1, 10, 8),
+            }, 18, false, false);
+            Assert.AreEqual(new[] { ManoeuvreKind.Right, ManoeuvreKind.Arrive }, Manoeuvres.Of(kinkBefore).Select(m => m.Kind).ToArray());
+
+            var kinkAfter = new Route(new[]
+            {
+                J("start", 0, 0), J("corner", 10, 0), J("kink", 10, 0.15), new GraphNode("end", NodeKind.Approach, 1, 10, 8),
+            }, 18, false, false);
+            Assert.AreEqual(new[] { ManoeuvreKind.Right, ManoeuvreKind.Arrive }, Manoeuvres.Of(kinkAfter).Select(m => m.Kind).ToArray());
+
+            // A 0.15 m sideways jog in an otherwise straight corridor gives no turn.
+            var jog = new Route(new[]
+            {
+                J("start", 0, 0), J("j1", 10, 0), J("j2", 10, 0.15), new GraphNode("end", NodeKind.Approach, 1, 20, 0.15),
+            }, 20.15, false, false);
+            Assert.AreEqual(new[] { ManoeuvreKind.Arrive }, Manoeuvres.Of(jog).Select(m => m.Kind).ToArray());
+
+            // Standing 0.15 m from the corner at the start gives no phantom turn before walking.
+            var atCorner = new Route(new[]
+            {
+                J(Route.UserNodeId, 9.85, 0), J("corner", 10, 0), new GraphNode("end", NodeKind.Approach, 1, 10, 8),
+            }, 8.15, false, false);
+            Assert.AreEqual(new[] { ManoeuvreKind.Arrive }, Manoeuvres.Of(atCorner).Select(m => m.Kind).ToArray());
+        }
     }
 
     public sealed class CorridorCentringTests

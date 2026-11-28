@@ -37,7 +37,9 @@ namespace IndoorNavigation.Core.Session
         public const string Miniature3D = "D";
         public const string Arrived = "G";
 
-        public static string Resolve(SessionState state, ViewMode view, int userFloor, StudyCondition condition, LocatePanel panel = LocatePanel.None)
+        public static string Resolve(
+            SessionState state, ViewMode view, int userFloor, StudyCondition condition,
+            LocatePanel panel = LocatePanel.None, bool cameraDenied = false)
         {
             bool inBuilding = state != SessionState.ChoosingBuilding && state != SessionState.GettingData;
             if (inBuilding && panel == LocatePanel.MarkDoor) return MarkDoor;
@@ -54,11 +56,11 @@ namespace IndoorNavigation.Core.Session
                 case SessionState.ChoosingPlace: return Suggestions;
                 case SessionState.Previewing: return view.Map == MapKind.ThreeD ? Miniature3D : Preview;
                 case SessionState.Arrived: return Arrived;
-                default: return ResolveNavigating(view, userFloor, condition);
+                default: return ResolveNavigating(view, userFloor, condition, cameraDenied);
             }
         }
 
-        private static string ResolveNavigating(ViewMode view, int userFloor, StudyCondition condition)
+        private static string ResolveNavigating(ViewMode view, int userFloor, StudyCondition condition, bool cameraDenied)
         {
             if (view.Map == MapKind.ThreeD)
             {
@@ -70,7 +72,7 @@ namespace IndoorNavigation.Core.Session
                 return OtherFloor;
             }
 
-            bool arAllowed = condition == StudyCondition.TwoDPlusAr;
+            bool arAllowed = condition == StudyCondition.TwoDPlusAr && !cameraDenied;
             return view.Pose == PhonePose.Raised && arAllowed ? ArGuidance : Map2D;
         }
     }

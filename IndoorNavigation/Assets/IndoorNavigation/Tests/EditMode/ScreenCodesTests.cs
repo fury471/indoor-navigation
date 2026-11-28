@@ -45,6 +45,15 @@ namespace IndoorNavigation.Core.Tests
         }
 
         [Test]
+        public void Navigating_PhoneRaised_WithCameraDenied_StaysB()
+        {
+            var view = new ViewMode();
+            view.ShowFloor(1);
+            view.SetPose(PhonePose.Raised);
+            Assert.AreEqual("B", ScreenCodes.Resolve(SessionState.Navigating, view, 1, StudyCondition.TwoDPlusAr, LocatePanel.None, cameraDenied: true));
+        }
+
+        [Test]
         public void Navigating_ViewingAnotherFloor_IsC()
         {
             var view = new ViewMode();

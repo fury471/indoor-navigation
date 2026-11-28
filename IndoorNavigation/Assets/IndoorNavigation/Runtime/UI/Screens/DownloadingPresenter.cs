@@ -13,7 +13,9 @@ namespace IndoorNavigation.UI.Screens
         private readonly VisualElement progressCard;
         private readonly VisualElement errorCard;
         private readonly Label error;
+        private readonly Label footerNote;
         private readonly Button retry;
+        private readonly Button useSaved;
 
         public DownloadingPresenter(VisualElement root, AppSession session) : base(root, session)
         {
@@ -23,15 +25,14 @@ namespace IndoorNavigation.UI.Screens
             progressCard = Find<VisualElement>("progress-card");
             errorCard = Find<VisualElement>("error-card");
             error = Find<Label>("error");
+            footerNote = Find<Label>("footer-note");
             retry = Find<Button>("retry");
             retry.clicked += () => RunAsync(Session.RetryDownloadAsync());
             Find<Button>("cancel").clicked += () => RunAsync(Session.CancelDownloadAsync());
-            useSaved = new Button(() => RunAsync(Session.UseSavedVersionAsync())) { text = "Use the saved version" };
+            useSaved = new Button(() => RunAsync(Session.UseSavedVersionAsync())) { name = "use-saved", text = "Use the saved version" };
             useSaved.AddToClassList("button");
             retry.parent.Insert(retry.parent.IndexOf(retry) + 1, useSaved);
         }
-
-        private readonly Button useSaved;
 
         public override void Render()
         {
@@ -40,6 +41,9 @@ namespace IndoorNavigation.UI.Screens
             percent.text = "Downloading map data · " + (Session.DownloadProgress * 100).ToString("F0") + "%";
             fill.style.width = Length.Percent((float)(Session.DownloadProgress * 100));
             error.text = Session.DownloadError ?? "";
+            footerNote.text = failed
+                ? "Check that Wi-Fi or mobile data is on, then try again."
+                : "Next, the app asks to use the camera so it can find where you are.";
             SetVisible(progressCard, !failed);
             SetVisible(errorCard, failed);
             SetVisible(retry, failed);

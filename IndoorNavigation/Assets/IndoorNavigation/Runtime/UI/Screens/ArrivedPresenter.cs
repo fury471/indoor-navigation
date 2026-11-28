@@ -55,15 +55,22 @@ namespace IndoorNavigation.UI.Screens
 
             place.text = Session.Destination.Name;
             where.text = Wording.Where(Session.Venue, Session.Destination);
-            hint.text = Session.Destination.Hint ?? "";
+            string detail = Session.Destination.Hint ?? Session.Destination.Description ?? "";
+            if (Session.Destination.Hint != null && !string.IsNullOrEmpty(Session.Destination.Description))
+            {
+                detail = Session.Destination.Hint + " · " + Session.Destination.Description;
+            }
+
+            hint.text = detail;
             checkedOn.text = Session.Destination.LastChecked == null ? "" : "Checked " + Session.Destination.LastChecked;
-            SetVisible(hint, Session.Destination.Hint != null);
+            SetVisible(hint, detail.Length > 0);
+            SetVisible(checkedOn, Session.Destination.LastChecked != null);
             ShowPhoto(Session.Destination.Photo);
             map.Show(Session.Venue, Session.Route, Session.Venue.FloorOf(Session.Destination),
-                Session.PositionState == PositionState.Found ? Session.Pose : (PlanPose?)null, Session.NextNodeIndex);
+                Session.PositionState == PositionState.Found ? Session.Pose : Session.LastKnownPose, Session.NextNodeIndex);
         }
 
-        /// <summary>The place's photo above the map, loaded once per place; nothing when there is none or it cannot be read.</summary>
+        /// <summary>The place's photo in place of the map when the package has one; the map otherwise.</summary>
         private void ShowPhoto(string path)
         {
             if (path == photoShown) return;
@@ -82,6 +89,7 @@ namespace IndoorNavigation.UI.Screens
             photoTexture = texture;
             photo.style.backgroundImage = texture == null ? new StyleBackground(StyleKeyword.None) : new StyleBackground(texture);
             SetVisible(photo, texture != null);
+            SetVisible(mapHolder, texture == null);
         }
     }
 }

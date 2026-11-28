@@ -747,9 +747,93 @@ namespace IndoorNavigation.Core.Tests
 
             session.Dispose();
             position.MoveTo(new PlanPose(1, 20, 20, 0));
+            position.CameraDenied = true;
             altimeter.Hold(0, 5);
 
             Assert.AreEqual(0, changes);
+        }
+
+        [Test]
+        public void CameraDenied_Forces2DMap_EvenWhenPhoneIsRaised()
+        {
+            GoToPreview("cable-drawer");
+            session.StartRoute();
+            TiltTo(80);
+            Assert.AreEqual("A", session.Screen);
+
+            position.CameraDenied = true;
+            Assert.IsFalse(session.ArAvailable);
+            Assert.AreEqual("B", session.Screen, "Turning off camera access falls back from AR to the 2D map.");
+
+            TiltTo(10);
+            TiltTo(80);
+            Assert.AreEqual("B", session.Screen, "Raising the phone never opens AR while camera access is off.");
+
+            position.CameraDenied = false;
+            Assert.IsTrue(session.ArAvailable);
+            TiltTo(80);
+            Assert.AreEqual("A", session.Screen);
+        }
+
+        [Test]
+        public void ChooseOnMap_ReturnsToAskOnClose_AndRestoresMapAfterPreviewBack()
+        {
+            GoToAsking();
+            session.ChoosePlaceOnMap();
+            Assert.AreEqual("4", session.Screen);
+            Assert.IsTrue(session.PlacesOnMap);
+
+            session.HidePlacesOnMap();
+            Assert.AreEqual(SessionState.Asking, session.State, "Closing Screen 6 returns directly to Screen 2.");
+            Assert.IsFalse(session.PlacesOnMap);
+
+            session.ChoosePlaceOnMap();
+            session.PickPlace("printer");
+            Assert.AreEqual(SessionState.Previewing, session.State);
+            Assert.IsFalse(session.PlacesOnMap);
+
+            session.BackFromPreview();
+            Assert.AreEqual(SessionState.ChoosingPlace, session.State);
+            Assert.IsTrue(session.PlacesOnMap, "Back from Preview restores the map view when the place was picked from a pin.");
+
+            // Contrast: ShowPlacesOnMap (4d) from search results returns to the list on HidePlacesOnMap.
+            session.HidePlacesOnMap();
+            Assert.AreEqual(SessionState.Asking, session.State);
+            search.Answers.Enqueue(SearchAnswer.Found(new[] { new Suggestion("printer", "Floor 1") }));
+            Run(session.AskAsync("printer"));
+            session.ShowPlacesOnMap();
+            Assert.IsTrue(session.PlacesOnMap);
+            session.HidePlacesOnMap();
+            Assert.AreEqual(SessionState.ChoosingPlace, session.State);
+            Assert.IsFalse(session.PlacesOnMap);
+        }
+
+        [Test]
+        public void BrowsePlaces_MarksCatalogueBrowse_AndRefineReturnsToAsk()
+        {
+            GoToAsking();
+            session.BrowsePlaces();
+            Assert.AreEqual(SessionState.ChoosingPlace, session.State);
+            Assert.IsTrue(session.BrowsedCatalogue);
+
+            Run(session.RefineAsync());
+            Assert.AreEqual(SessionState.Asking, session.State);
+            Assert.IsFalse(session.BrowsedCatalogue);
+            Assert.AreEqual(0, search.Requests.Count, "Refining after BrowsePlaces must not search the literal browse heading.");
+        }
+
+        [Test]
+        public void ShowStepFreePlaces_OnScreen5b_OffersStepFreeAlternatives()
+        {
+            GoToPreview("colour-printer");
+            session.SetAvoidStairs(true);
+            Assert.IsNull(session.Route, "Screen 5b: colour-printer has two steps.");
+
+            session.ShowStepFreePlaces();
+            Assert.AreEqual(SessionState.ChoosingPlace, session.State);
+            Assert.IsTrue(session.BrowsedCatalogue);
+            Assert.AreEqual(1, session.Suggestions.Count);
+            Assert.AreEqual("printer", session.Suggestions[0].PlaceId, "Only the step-free printer is offered.");
         }
 
         /// <summary>Three floors and one lift: start on floor 1, "top" on floor 3.</summary>

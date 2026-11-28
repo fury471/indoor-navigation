@@ -554,6 +554,51 @@ namespace IndoorNavigation.Core.Tests
             Assert.IsNull(session.FixingDoor);
             Assert.AreEqual("2", session.Screen);
         }
+
+        [Test]
+        public void CameraChanged_StopsAndResumesLocating_AndNotifies()
+        {
+            int changes = 0;
+            session.Changed += () => changes++;
+            int startCallsBefore = position.StartLocatingCalls;
+
+            position.CameraDenied = true;
+            Assert.IsTrue(session.CameraDenied);
+            Assert.IsFalse(session.ArAvailable);
+            Assert.AreEqual(1, position.StopCalls, "World-map locating stops while camera access is off.");
+            Assert.GreaterOrEqual(changes, 1);
+
+            position.CameraDenied = false;
+            Assert.IsFalse(session.CameraDenied);
+            Assert.IsTrue(session.ArAvailable);
+            Assert.AreEqual(startCallsBefore + 1, position.StartLocatingCalls, "Re-enabling the camera resumes locating on the chosen floor.");
+            Assert.AreEqual(1, position.LocatingFloor);
+        }
+
+        [Test]
+        public void Screen1c_OpenedDirectlyDuringNavigation_CancelsToRoute_AndUsesCameraOffToast()
+        {
+            position.SetFound(SampleVenue.StartPose);
+            search.Answers.Enqueue(SearchAnswer.Found(new[] { new Suggestion("printer", "test") }));
+            Run(session.AskAsync("printer"));
+            session.PickPlace("printer");
+            session.StartRoute();
+            Assert.AreEqual("B", session.Screen);
+
+            // Opened directly from F3 ("Set on map"), without visiting Screen 1 first.
+            session.OpenSetOnMap();
+            Assert.AreEqual("1c", session.Screen);
+            session.CancelSetOnMap();
+            Assert.AreEqual("B", session.Screen, "Cancelling returns straight to the route, not Screen 1.");
+            Assert.IsFalse(session.Relocating);
+
+            position.CameraDenied = true;
+            session.OpenSetOnMap();
+            Assert.AreEqual("1c", session.Screen);
+            Assert.IsTrue(session.SetPositionOnMap(new PlanPose(1, 6.0, 4.6, 0)));
+            Assert.AreEqual("B", session.Screen);
+            Assert.AreEqual("Position set on the map", session.Notice?.Text, "Without the camera, do not ask the user to move the phone slowly.");
+        }
     }
 
     public sealed class LocatePanelScreenTests
@@ -562,6 +607,7 @@ namespace IndoorNavigation.Core.Tests
         [TestCase(SessionState.Locating, LocatePanel.MarkDoor, "1b")]
         [TestCase(SessionState.Asking, LocatePanel.Locate, "1")]
         [TestCase(SessionState.Navigating, LocatePanel.MarkDoor, "1b")]
+        [TestCase(SessionState.Navigating, LocatePanel.SetOnMap, "1c")]
         [TestCase(SessionState.Navigating, LocatePanel.None, "B")]
         [TestCase(SessionState.GettingData, LocatePanel.Locate, "V3")]
         public void ThePanel_ComesBeforeTheState(SessionState state, LocatePanel panel, string expected)

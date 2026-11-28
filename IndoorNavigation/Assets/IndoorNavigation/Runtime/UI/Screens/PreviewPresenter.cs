@@ -21,6 +21,7 @@ namespace IndoorNavigation.UI.Screens
         private readonly Label noRouteTitle;
         private readonly Label noRouteDetail;
         private readonly Button start;
+        private readonly Button showStepFree;
         private readonly VisualElement mapSwitch;
         private readonly Button orientation;
         private readonly CompassIcon compass = new CompassIcon();
@@ -57,6 +58,11 @@ namespace IndoorNavigation.UI.Screens
             Find<VisualElement>("tip-raise-icon").Add(new NavigationIcon("straight"));
             Find<VisualElement>("tip-lower-icon").Add(new NavigationIcon("map"));
             start = Find<Button>("start");
+            showStepFree = new Button(Session.ShowStepFreePlaces) { name = "show-step-free", text = "Show step-free places" };
+            showStepFree.AddToClassList("button");
+            showStepFree.AddToClassList("button--primary");
+            start.parent.Insert(start.parent.IndexOf(start) + 1, showStepFree);
+            SetVisible(showStepFree, false);
             Find<VisualElement>("map").Insert(0, map);
             map.EnableInteraction(Session.SetViewInteraction);
             panels = new NavigationPanels(root, session);
@@ -82,7 +88,7 @@ namespace IndoorNavigation.UI.Screens
             avoidStairs.RegisterValueChangedCallback(change => Session.SetAvoidStairs(change.newValue));
             start.clicked += () =>
             {
-                if (Session.Study.Condition == StudyCondition.TwoDOnly || PlayerPrefs.GetInt(TipKey, 0) == 1) Session.StartRoute();
+                if (!Session.ArAvailable || PlayerPrefs.GetInt(TipKey, 0) == 1) Session.StartRoute();
                 else { firstTipOpen = true; Session.SetViewInteraction(true); SetVisible(firstTip, true); firstTip.BringToFront(); }
             };
             back.clicked += Session.BackFromPreview;
@@ -114,9 +120,17 @@ namespace IndoorNavigation.UI.Screens
             avoidDetail.text = !hasRoute ? (Session.AvoidStairs ? "On: only step-free routes" : "Off")
                 : Session.Route.UsesStairs ? "This route uses the stairs"
                 : Session.Route.UsesLift ? "This route uses the lift" : "This route has no stairs";
-            int steps = hasRoute ? Session.Route.Nodes.Count - 1 : 0;
+            int steps = hasRoute ? Session.Steps.Count : 0;
             stepsDetail.text = hasRoute ? steps + (steps == 1 ? " step" : " steps") + ", from here to " + Session.Destination.Name : "No route to describe";
             SetVisible(summaryRow, hasRoute);
+            bool offerStepFree = !hasRoute && Session.AvoidStairs;
+            SetVisible(start, !offerStepFree);
+            SetVisible(showStepFree, offerStepFree);
+            if (offerStepFree)
+            {
+                showStepFree.text = StepFreeLabel(Session.Destination.Type);
+            }
+
             start.SetEnabled(hasRoute);
             stepsButton.SetEnabled(hasRoute);
             SetVisible(mapSwitch, hasRoute);
@@ -136,6 +150,14 @@ namespace IndoorNavigation.UI.Screens
             string to = floor != Session.UserFloor ? " to " + Wording.Floor(floor).ToLowerInvariant() : "";
             string via = Session.Route.UsesStairs ? " · stairs" + to : Session.Route.UsesLift ? " · lift" + to : "";
             return Wording.Metres(Session.Route.LengthMetres) + via;
+        }
+
+        private static string StepFreeLabel(string placeType)
+        {
+            if (string.IsNullOrWhiteSpace(placeType)) return "Show step-free places";
+            string lower = placeType.Trim().ToLowerInvariant();
+            string plural = lower.EndsWith("s", System.StringComparison.Ordinal) ? lower : lower + "s";
+            return "Show step-free " + plural;
         }
     }
 }

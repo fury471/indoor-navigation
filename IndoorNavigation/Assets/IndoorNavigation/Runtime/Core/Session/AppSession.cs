@@ -76,6 +76,7 @@ namespace IndoorNavigation.Core.Session
             machine.StateChanged += OnStateChanged;
             position.StateChanged += OnPositionStateChanged;
             position.PoseChanged += OnPoseChanged;
+            position.CameraChanged += OnCameraChanged;
             attitude.PitchChanged += OnPitchChanged;
             tilt.PoseChanged += OnTiltPoseChanged;
             this.altimeter = altimeter;
@@ -87,6 +88,7 @@ namespace IndoorNavigation.Core.Session
             machine.StateChanged -= OnStateChanged;
             position.StateChanged -= OnPositionStateChanged;
             position.PoseChanged -= OnPoseChanged;
+            position.CameraChanged -= OnCameraChanged;
             attitude.PitchChanged -= OnPitchChanged;
             tilt.PoseChanged -= OnTiltPoseChanged;
             if (altimeter != null) altimeter.AltitudeChanged -= OnAltitudeChanged;
@@ -115,8 +117,11 @@ namespace IndoorNavigation.Core.Session
         public double CameraFovDegrees => attitude.HorizontalFovDegrees;
         public StudySettings Study { get; }
 
+        /// <summary>True when AR guidance is allowed by both the study condition and camera access.</summary>
+        public bool ArAvailable => Study.Condition == StudyCondition.TwoDPlusAr && !CameraDenied;
+
         /// <summary>The blueprint code of the screen to show now.</summary>
-        public string Screen => ScreenCodes.Resolve(State, View, UserFloor, Study.Condition, Panel);
+        public string Screen => ScreenCodes.Resolve(State, View, UserFloor, Study.Condition, Panel, CameraDenied);
 
         /// <summary>Which part of finding the position is open, if any.</summary>
         public LocatePanel Panel =>
@@ -504,6 +509,7 @@ namespace IndoorNavigation.Core.Session
 
             guide.Stop();
             SettingOnMap = false;
+            setOnMapDirect = false;
             bool afterFloorChange = RelocatingAfterFloorChange;
             bool wasLost = Relocating || (lostAt.HasValue && (clock.UtcNow - lostAt.Value).TotalSeconds >= SessionNotice.LostSeconds);
             lostAt = null;
@@ -667,6 +673,24 @@ namespace IndoorNavigation.Core.Session
             NotifyChanged();
         }
 
+        private void OnCameraChanged()
+        {
+            Log("locate", CameraDenied ? "camera access off" : "camera access on");
+            if (CameraDenied)
+            {
+                position.Stop();
+                guide.Stop();
+                View.SetMap(MapKind.TwoD);
+            }
+            else if ((State == SessionState.Locating || Relocating) && !ChoosingFloor && Venue != null)
+            {
+                position.StartLocatingOnFloor(UserFloor);
+                StartGuide();
+            }
+
+            NotifyChanged();
+        }
+
         /// <summary>
         /// "Fix position", from any screen in the building: opens screen 1 with the door list. The AR
         /// session keeps running; no world map is applied, as that would interrupt tracking.
@@ -676,6 +700,7 @@ namespace IndoorNavigation.Core.Session
             if (State == SessionState.ChoosingBuilding || State == SessionState.GettingData || State == SessionState.Locating) return;
             Relocating = true;
             ChoosingFloor = false;
+            setOnMapDirect = false;
             guide.Start(clock.UtcNow, withMap: false);
             lastLocateSecond = 0;
             Log("locate", "fix position opened");
@@ -684,6 +709,7 @@ namespace IndoorNavigation.Core.Session
 
         /// <summary>True while screen 1c is open: the user puts themselves on the map.</summary>
         public bool SettingOnMap { get; private set; }
+        private bool setOnMapDirect;
 
         /// <summary>0b: the camera may not be used, so the world map and door fixes cannot work.</summary>
         public bool CameraDenied => position.CameraDenied;
@@ -691,18 +717,37 @@ namespace IndoorNavigation.Core.Session
         /// <summary>1, 1b ("Room not recognised"), 0b and F3: "Set my position on the map" opens 1c.</summary>
         public void OpenSetOnMap()
         {
-            if (Panel != LocatePanel.Locate && State != SessionState.Locating) return;
+            if (State == SessionState.ChoosingBuilding || State == SessionState.GettingData) return;
             if (position.FixingDoor != null) position.CancelDoorFix();
+            if (State != SessionState.Locating && !Relocating)
+            {
+                Relocating = true;
+                ChoosingFloor = false;
+                setOnMapDirect = true;
+            }
+            else
+            {
+                setOnMapDirect = false;
+            }
+
             SettingOnMap = true;
             Log("locate", "set on the map opened");
             NotifyChanged();
         }
 
-        /// <summary>1c: Back, to screen 1.</summary>
+        /// <summary>1c: Back, to screen 1, or straight back to the route when opened from F3.</summary>
         public void CancelSetOnMap()
         {
             if (!SettingOnMap) return;
             SettingOnMap = false;
+            if (setOnMapDirect)
+            {
+                setOnMapDirect = false;
+                Relocating = false;
+                ChoosingFloor = false;
+                guide.Stop();
+            }
+
             Log("locate", "set on the map cancelled");
             NotifyChanged();
         }
@@ -723,9 +768,10 @@ namespace IndoorNavigation.Core.Session
             }
 
             SettingOnMap = false;
+            setOnMapDirect = false;
             Log("locate", "position set on the map: " + pose);
-            Announce(NoticeKind.PositionSet, "Position set · move the phone slowly at first");
             if (wasFound && Relocating) Located(); // already found: no state change closes screen 1
+            Announce(NoticeKind.PositionSet, CameraDenied ? "Position set on the map" : "Position set · move the phone slowly at first");
             NotifyChanged();
             return true;
         }
@@ -739,6 +785,7 @@ namespace IndoorNavigation.Core.Session
             RelocatingAfterFloorChange = false;
             ChoosingFloor = false;
             SettingOnMap = false;
+            setOnMapDirect = false;
             guide.Stop();
             Log("locate", "closed without a new fix");
             NotifyChanged();
@@ -771,6 +818,9 @@ namespace IndoorNavigation.Core.Session
 
             RequestText = text.Trim();
             Answer = null;
+            BrowsedCatalogue = false;
+            placesMapDirect = false;
+            returnToPlacesMap = false;
             Fire(SessionTrigger.DescribeNeed);
             await RunSearchAsync(null);
         }
@@ -793,6 +843,12 @@ namespace IndoorNavigation.Core.Session
         /// <summary>4: Refine search, back to the question step with the words kept.</summary>
         public async Task RefineAsync()
         {
+            if (BrowsedCatalogue)
+            {
+                EditSearch();
+                return;
+            }
+
             if (Fire(SessionTrigger.Refine))
             {
                 Answer = null;
@@ -859,6 +915,7 @@ namespace IndoorNavigation.Core.Session
             }
 
             Destination = place;
+            returnToPlacesMap = PlacesOnMap;
             PlacesOnMap = false;
             PlanRoute();
             View.ShowFloor(UserFloor);
@@ -873,19 +930,28 @@ namespace IndoorNavigation.Core.Session
             if (place == null || !machine.CanFire(SessionTrigger.PickNamedPlace)) return;
             Destination = place;
             Answer = null;
+            BrowsedCatalogue = false;
+            placesMapDirect = false;
+            returnToPlacesMap = false;
             PlanRoute();
             View.ShowFloor(UserFloor);
             Log("place", place.Id);
             Fire(SessionTrigger.PickNamedPlace);
         }
 
+        /// <summary>True when the current suggestions came from browsing the catalogue rather than a described search.</summary>
+        public bool BrowsedCatalogue { get; private set; }
+
         /// <summary>True while the places are shown on the map: 4d (from the suggestions) or 6 (Choose on map).</summary>
         public bool PlacesOnMap { get; private set; }
+        private bool placesMapDirect;
+        private bool returnToPlacesMap;
 
         /// <summary>4: Show on map (4d).</summary>
         public void ShowPlacesOnMap()
         {
             if (State != SessionState.ChoosingPlace) return;
+            placesMapDirect = false;
             PlacesOnMap = true;
             Log("place", "suggestions on the map");
             NotifyChanged();
@@ -894,18 +960,27 @@ namespace IndoorNavigation.Core.Session
         /// <summary>2 and 4b: Choose on map (6): every place in the building, on the map.</summary>
         public void ChoosePlaceOnMap()
         {
+            bool direct = State == SessionState.Asking || (State == SessionState.ChoosingPlace && Suggestions.Count == 0);
             BrowsePlaces();
             if (State != SessionState.ChoosingPlace) return;
+            placesMapDirect = direct;
             PlacesOnMap = true;
             Log("place", "choose on the map");
             NotifyChanged();
         }
 
-        /// <summary>4d and 6: back to the list.</summary>
+        /// <summary>4d and 6: back to the list (4d) or back to search (6).</summary>
         public void HidePlacesOnMap()
         {
             if (!PlacesOnMap) return;
             PlacesOnMap = false;
+            if (placesMapDirect)
+            {
+                placesMapDirect = false;
+                Fire(SessionTrigger.EditSearch);
+                return;
+            }
+
             NotifyChanged();
         }
 
@@ -947,6 +1022,9 @@ namespace IndoorNavigation.Core.Session
                 if (match) matches.Add(new Suggestion(place.Id, place.Description ?? place.Hint ?? "Recorded in this building"));
             }
             Answer = matches.Count > 0 ? SearchAnswer.Found(matches) : SearchAnswer.NoMatch("No recorded place matches. Try another name or describe what you need.");
+            BrowsedCatalogue = true;
+            placesMapDirect = false;
+            returnToPlacesMap = false;
             if (State == SessionState.ChoosingPlace) NotifyChanged();
             else Fire(SessionTrigger.BrowsePlaces);
         }
@@ -1096,9 +1174,55 @@ namespace IndoorNavigation.Core.Session
             return cost;
         }
 
-        /// <summary>5: Back. Returns to the suggestions if there are any, otherwise to the request.</summary>
-        public void BackFromPreview() =>
-            Fire(Suggestions.Count > 0 ? SessionTrigger.BackToPlaces : SessionTrigger.EditSearch);
+        /// <summary>5: Back. Returns to the suggestions (or map) if there are any, otherwise to the request.</summary>
+        public void BackFromPreview()
+        {
+            bool restoreMap = returnToPlacesMap && Suggestions.Count > 0;
+            returnToPlacesMap = false;
+            if (Fire(Suggestions.Count > 0 ? SessionTrigger.BackToPlaces : SessionTrigger.EditSearch) && restoreMap)
+            {
+                PlacesOnMap = true;
+                NotifyChanged();
+            }
+        }
+
+        /// <summary>
+        /// 5b: "Show step-free places". Lists places of the same type (if any) or in the building that
+        /// have a step-free route from the user's position, and returns to screen 4.
+        /// </summary>
+        public void ShowStepFreePlaces()
+        {
+            if (Venue == null || State != SessionState.Previewing) return;
+            AvoidStairs = true;
+            string wantedType = Destination?.Type;
+            var sameType = new List<Suggestion>();
+            var anyStepFree = new List<Suggestion>();
+            foreach (Place place in Venue.Places)
+            {
+                string approach = Venue.ApproachNodeOf(place);
+                if (approach == null || FindBestRoute(approach) == null) continue;
+                var suggestion = new Suggestion(place.Id, place.Description ?? place.Hint ?? "Step-free route available");
+                anyStepFree.Add(suggestion);
+                if (!string.IsNullOrWhiteSpace(wantedType) && string.Equals(place.Type, wantedType, StringComparison.OrdinalIgnoreCase))
+                {
+                    sameType.Add(suggestion);
+                }
+            }
+
+            List<Suggestion> chosen = sameType.Count > 0 ? sameType : anyStepFree;
+            RequestText = sameType.Count > 0 && !string.IsNullOrWhiteSpace(wantedType)
+                ? "Step-free " + wantedType.ToLowerInvariant() + "s"
+                : "Step-free places";
+            Answer = chosen.Count > 0
+                ? SearchAnswer.Found(chosen)
+                : SearchAnswer.NoMatch("No recorded place in this building has a step-free route from here.");
+            BrowsedCatalogue = true;
+            PlacesOnMap = false;
+            placesMapDirect = false;
+            returnToPlacesMap = false;
+            Log("option", "show step-free places (" + chosen.Count.ToString(CultureInfo.InvariantCulture) + ")");
+            Fire(SessionTrigger.BackToPlaces);
+        }
 
         private void PlanRoute()
         {
@@ -1473,6 +1597,11 @@ namespace IndoorNavigation.Core.Session
             else if (State != SessionState.ChoosingPlace)
             {
                 PlacesOnMap = false;
+                if (State != SessionState.Previewing)
+                {
+                    placesMapDirect = false;
+                    returnToPlacesMap = false;
+                }
             }
 
             return fired;
@@ -1483,6 +1612,7 @@ namespace IndoorNavigation.Core.Session
             View.SetInteracting(false);
             if (to == SessionState.Asking || to == SessionState.ChoosingBuilding)
             {
+                BrowsedCatalogue = false;
                 View.SetMap(MapKind.TwoD);
                 View.SetHold(false);
                 View.SetPose(tilt.Pose);

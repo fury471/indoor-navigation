@@ -57,12 +57,15 @@ namespace IndoorNavigation.UI.Screens
             }
 
             wasOpen = open;
-            step.text = here == null ? "Tap where you are standing."
+            bool noCamera = Session.CameraDenied;
+            step.text = here == null ? "Tap where you are standing on the map."
+                : noCamera && heading == null ? "Without the camera, your dot stays here until you set it again. Tap I'm here, or tap ahead to point your direction."
+                : noCamera ? "Without the camera, your dot stays here until you set it again. Tap I'm here to confirm."
                 : heading == null ? "Now tap a spot ahead of you, such as a door or the corridor."
                 : "Hold the phone upright, pointing the way the arrow shows, then tap I'm here.";
             message.text = Session.FixMessage ?? "";
-            SetVisible(message, message.text.Length > 0 && heading != null);
-            confirm.SetEnabled(here != null && heading != null);
+            SetVisible(message, message.text.Length > 0 && (heading != null || noCamera));
+            confirm.SetEnabled(here != null && (heading != null || noCamera));
             RenderFloors();
             map.Placing = here.HasValue ? (here.Value.X, here.Value.Z, heading) : ((double, double, double?)?)null;
             map.Show(Session.Venue, null, floorShown, null, -1, MapOrientation.NorthUp, Session.CameraFovDegrees, false, Session.UserFloor);
@@ -114,8 +117,8 @@ namespace IndoorNavigation.UI.Screens
 
         private void Confirm()
         {
-            if (here == null || heading == null) return;
-            if (!Session.SetPositionOnMap(new PlanPose(floorShown, here.Value.X, here.Value.Z, heading.Value))) Render();
+            if (here == null || (heading == null && !Session.CameraDenied)) return;
+            if (!Session.SetPositionOnMap(new PlanPose(floorShown, here.Value.X, here.Value.Z, heading ?? 0))) Render();
         }
     }
 }

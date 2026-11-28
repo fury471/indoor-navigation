@@ -42,6 +42,7 @@ namespace IndoorNavigation.UI.Screens
         private string floorsShown;
         private readonly Button setOnMap;
         private readonly Button openSettings;
+        private readonly Label cameraNote;
 
         public LocatePresenter(VisualElement root, AppSession session) : base(root, session)
         {
@@ -64,14 +65,20 @@ namespace IndoorNavigation.UI.Screens
             areaIntro = Find<Label>("area-intro");
             areaList = Find<VisualElement>("area-list");
 
-            // 1c and 0b (build 23): set the position on the map, and open Settings when the camera is off.
-            setOnMap = new Button(Session.OpenSetOnMap) { text = "Set my position on the map" };
-            setOnMap.AddToClassList("button");
-            showDoors.parent.Insert(showDoors.parent.IndexOf(showDoors) + 1, setOnMap);
-            openSettings = new Button(() => UnityEngine.Application.OpenURL("app-settings:")) { text = "Open Settings" };
+            // 1c and 0b (build 23): open Settings when camera is off, and offer setting position on the map below the door list.
+            openSettings = new Button(() => UnityEngine.Application.OpenURL("app-settings:")) { name = "open-settings", text = "Open Settings" };
             openSettings.AddToClassList("button");
             openSettings.AddToClassList("button--primary");
             showDoors.parent.Insert(showDoors.parent.IndexOf(showDoors), openSettings);
+
+            setOnMap = new Button(Session.OpenSetOnMap) { name = "set-on-map", text = "Choose my position on the map" };
+            setOnMap.AddToClassList("button");
+            close.parent.Insert(close.parent.IndexOf(close), setOnMap);
+
+            cameraNote = new Label("Without the camera, you set your position on the map. You can still search and see routes in 2D, but your dot won't move.");
+            cameraNote.AddToClassList("small");
+            cameraNote.AddToClassList("footnote");
+            close.parent.Insert(close.parent.IndexOf(close), cameraNote);
 
             changeFloor.clicked += Session.ChangeFloor;
             showDoors.clicked += Session.ShowDoors;
@@ -86,20 +93,21 @@ namespace IndoorNavigation.UI.Screens
             SetVisible(close, Session.Relocating);
 
             SetVisible(openSettings, false);
+            SetVisible(cameraNote, false);
             if (Session.CameraDenied)
             {
                 // 0b · Camera access off: the map and the doors both need the camera.
                 title.text = "Camera access is off";
-                hint.text = "The app finds where you are with the camera. Turn on camera access for Indoor Navigation in Settings, or set your position on the map instead.";
+                hint.text = "The app needs the camera to find where you are in the building. You can turn it on in Settings.";
                 SetVisible(hint, true);
                 foreach (VisualElement part in new VisualElement[] { floorSection, floorRow, status, showDoors, doorSection, areaSection }) SetVisible(part, false);
                 SetVisible(openSettings, true);
                 SetVisible(setOnMap, true);
+                SetVisible(cameraNote, true);
                 setOnMap.text = "Continue without camera";
                 return;
             }
 
-            setOnMap.text = "Set my position on the map";
             if (Session.ChoosingFloor)
             {
                 SetVisible(setOnMap, false);
@@ -114,11 +122,12 @@ namespace IndoorNavigation.UI.Screens
             bool doors = Session.LocateHint == LocateHint.UseDoor;
             bool reminder = Session.LocateHint == LocateHint.TakingLong;
             // 1b · Room not recognised: after the reminder time the title says so plainly.
-            title.text = reminder ? "Room not recognised"
+            title.text = reminder ? "Can't recognise this room yet"
                 : Session.RelocatingAfterFloorChange ? "You're on floor " + floor
                 : Session.Relocating ? "Find your position again"
                 : "Finding where you are";
-            SetVisible(setOnMap, reminder || doors);
+            setOnMap.text = reminder || doors ? "Set my position on the map" : "Choose my position on the map";
+            SetVisible(setOnMap, true);
             floorChosen.text = "Floor " + floor;
             SetVisible(floorRow, !Session.Relocating); // the floor is known after a floor change, and kept by Fix position
             hint.text = Hint();

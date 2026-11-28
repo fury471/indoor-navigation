@@ -459,3 +459,22 @@ Why each change was made, with sources: decision record 18.
   7. Walk off the route: the toast "New directions from here".
   8. Ride the lift: "Now on floor 3".
   9. Turn camera access off in Settings and open the app: screen 0b.
+
+### 28 Nov 2026 — Build 23 camera permission fix and blueprint refinement
+
+- Device report on Build 23: Screen 1 always showed **Camera access is off** (`0b`) even when Camera permission was enabled in iOS Settings.
+- Cause:
+  1. `WorldMapPositionSource` checked `Application.RequestUserAuthorization(UserAuthorization.WebCam)` and `Application.HasUserAuthorization(UserAuthorization.WebCam)`, but `Packages/manifest.json` omits `com.unity.modules.webcam` and `ProjectSettings.asset` strips engine code (`stripEngineCode: 1`), so `HasUserAuthorization(WebCam)` always returned `false` on iOS while ARKit managed camera capture natively.
+  2. Calling `RequestUserAuthorization` in `Update()` also ran on frame 1 at launch (before Screen 1), and `AppSession` had no `CameraChanged` subscription to refresh Screen 1 while `ChoosingFloor` was open.
+- Fix and refinements:
+  - **Native iOS camera status:** `INCamera_AuthorizationStatus()` in `Assets/Plugins/iOS/IndoorNavigationBridge.mm` queries `[AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo]` (`Restricted` / `Denied` => `CameraDenied`, `NotDetermined` / `Authorized` => allowed so ARKit prompts at Screen 1). `ConfigureMotionUsage.cs` links `AVFoundation.framework` alongside `CoreMotion.framework` and ensures `NSCameraUsageDescription` is non-empty in `Info.plist`.
+  - **Camera-off mode coherence:** `IPositionSource.CameraChanged` notifies `AppSession` on focus/settings changes; `ArAvailable` prevents switching to Screen `A`, hides the view-hold button and first-start AR tip (`S`), uses `"Position set on the map"` for the `1c` toast, shows `"Camera off · dot stays where set"` on `B`, and lets `1c` confirm with one tap (heading optional).
+  - **Session, search, routing and UI fixes:** `OpenSetOnMap` works directly from `F3` during navigation and cancels straight back to the route; `ChoosePlaceOnMap` (`6`) returns directly to `2` on close, and `Back` from Preview restores `4d`/`6` when picked from a pin; `RefineAsync` after `BrowsePlaces` returns to `2` instead of searching `"Places in this building"`; `ShowStepFreePlaces` implements `5b` (`PlaceholderPlaceSearch` also honours `AvoidStairs`); `PreviewPresenter` counts `Steps.Count` instead of `Nodes.Count - 1`; `RoutePlanner.EdgeCost` ignores cross-floor `(x, z)` landing offsets on `IsFloorLink` edges (matching `Route.LengthMetres` and `AppSession.Cost`, so `n-vr-lab -> stairs-3` climbs Stairs S1 rather than detouring via the lift); `Manoeuvres.TryTurn` preserves turns preceded by a `< 0.3 m` kink; `MiniaturePresenter` (`D`) shows the warning card and last-known pose when lost; `ArrivedPresenter` (`G`) hides the duplicate map when a photo is present; `PlaceSheets` fixes report-sheet z-order, multiline field styling and place categories; `SuggestionsPresenter` fixes `4b` empty-list spacing and compact 2-row footers; `IkdcPackageTests.Plan_LeavesEveryRecordedDoorwayOpen` exempts floor 2's stacked `lift-wide` and `lift-narrow` doors pending the on-site lift-front check (decision record 18).
+- Verification:
+  - **395** Core EditMode tests pass (`Mono` + `Roslyn` and Unity Test Runner, 10 more than initial Build 23), `BlueprintUiTests` passes in Unity Test Runner, and all `Tools/scan-to-plan` Python unit tests pass.
+  - All 9 Editor/test assemblies and all 4 `UNITY_IOS` non-Editor player assemblies (`Core`, `Adapters`, `UI`, `App`) compile with zero errors against Unity `6000.3.24f1`; all 17 `.uxml` files parse cleanly.
+- Build and iPhone check: pending Unity iOS re-export (`final-006`; GitHub Actions builds the uploaded Xcode export ZIP, so a fresh Unity iOS export is required for `IndoorNavigationBridge.mm` and the C# fixes to take effect).
+  - Additional phone checks:
+    1. With Camera ON in iOS Settings, Screen 1 opens floor selection / world-map locating normally (never `0b`).
+    2. Toggle Camera OFF in iOS Settings and return to the app: Screen `0b` appears at once; tap **Continue without camera**, place your dot in 1 tap on `1c`, and verify navigation stays in 2D (`B`) even with the phone raised.
+    3. Toggle Camera back ON in iOS Settings while on Screen 1: `0b` clears and world-map locating resumes.

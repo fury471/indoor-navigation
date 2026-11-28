@@ -10,6 +10,7 @@ using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
 
 #if UNITY_IOS && !UNITY_EDITOR
+using System.Runtime.InteropServices;
 using Unity.Collections;
 using UnityEngine.XR.ARKit;
 #endif
@@ -54,14 +55,50 @@ namespace IndoorNavigation.Adapters.AR
         public const float AssumedPhoneHeightMetres = 1.3f;
 
         /// <summary>
-        /// 0b: camera access refused. Unity reports the iOS camera authorisation through
-        /// <see cref="Application.HasUserAuthorization"/>; AR Foundation asks for it when the session starts.
+        /// 0b: camera access refused or restricted in iOS Settings. Read directly from AVFoundation
+        /// (<c>AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo</c>) because Unity's
+        /// legacy <see cref="Application.HasUserAuthorization"/> returns false on iOS when the WebCam
+        /// module is unused under AR Foundation. ARKit itself triggers the permission prompt on screen 1.
         /// </summary>
-        public bool CameraDenied => cameraAsked && !Application.HasUserAuthorization(UserAuthorization.WebCam);
+        public bool CameraDenied => lastCameraDenied ?? ReadCameraDenied();
 
-        private bool cameraAsked;
-        private AsyncOperation cameraRequest;
+        public event Action CameraChanged;
+
+        private bool? lastCameraDenied;
         private bool manualOnly;
+
+#if UNITY_IOS && !UNITY_EDITOR
+        [DllImport("__Internal")]
+        private static extern int INCamera_AuthorizationStatus();
+#endif
+
+        private static bool ReadCameraDenied()
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            int status = INCamera_AuthorizationStatus();
+            return status == 1 || status == 2; // AVAuthorizationStatusRestricted (1) or Denied (2)
+#else
+            return false;
+#endif
+        }
+
+        private void RefreshCameraPermission()
+        {
+            bool denied = ReadCameraDenied();
+            if (lastCameraDenied.HasValue && lastCameraDenied.Value == denied) return;
+            bool hadPrevious = lastCameraDenied.HasValue;
+            lastCameraDenied = denied;
+            if (!denied) manualOnly = false;
+            if (denied || hadPrevious)
+            {
+                Report("position", denied ? "camera access is off" : "camera access is on");
+            }
+
+            if (hadPrevious)
+            {
+                CameraChanged?.Invoke();
+            }
+        }
 
         private ARSession arSession;
         private XROrigin origin;
@@ -602,11 +639,14 @@ namespace IndoorNavigation.Adapters.AR
             origin.TrackablesParent != null &&
             (origin.TrackablesParent.lossyScale - Vector3.one).sqrMagnitude < 0.000001f;
 
+        private void OnApplicationPause(bool paused)
+        {
+            if (!paused) RefreshCameraPermission();
+        }
+
         private void Update()
         {
-            // 0b: ask once; on iOS a refusal given before is answered at once, without a dialog.
-            if (cameraRequest == null) cameraRequest = Application.RequestUserAuthorization(UserAuthorization.WebCam);
-            cameraAsked = cameraRequest.isDone;
+            RefreshCameraPermission();
 
             if (Session == null) return;
             ReportTrackingChanges();

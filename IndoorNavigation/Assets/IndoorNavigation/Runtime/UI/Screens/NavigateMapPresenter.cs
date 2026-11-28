@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using IndoorNavigation.Core.Ports;
 using IndoorNavigation.Core.Routing;
@@ -29,10 +30,12 @@ namespace IndoorNavigation.UI.Screens
         private readonly VisualElement positionBanner;
         private readonly VisualElement floorCard;
         private readonly Label floorQuestion;
+        private readonly Label floorDetail;
         private readonly Button confirmFloor;
         private readonly Label destination;
         private readonly Label remaining;
         private readonly VisualElement endConfirm;
+        private readonly Label endDetail;
         private readonly RouteView map = new RouteView();
         private readonly Button orientation;
         private readonly CompassIcon compass = new CompassIcon();
@@ -57,10 +60,12 @@ namespace IndoorNavigation.UI.Screens
             positionBanner = Find<VisualElement>("position-banner");
             floorCard = Find<VisualElement>("floor-card");
             floorQuestion = Find<Label>("floor-question");
+            floorDetail = Find<Label>("floor-detail");
             confirmFloor = Find<Button>("confirm-floor");
             destination = Find<Label>("destination");
             remaining = Find<Label>("remaining");
             endConfirm = Find<VisualElement>("end-confirm");
+            endDetail = Find<Label>("end-detail");
             Find<VisualElement>("map").Insert(0, map);
             map.EnableInteraction(Session.SetViewInteraction);
             panels = new NavigationPanels(root, session);
@@ -80,8 +85,11 @@ namespace IndoorNavigation.UI.Screens
 
             confirmFloor.clicked += () => Session.ConfirmFloor(Session.NextFloor);
             Find<Button>("fix-position").clicked += Session.FixPosition;
-            Find<Button>("end-route").clicked += () => { endConfirmOpen = true; Session.SetViewInteraction(true); SetVisible(endConfirm, true); };
-            Find<Button>("keep-going").clicked += () => { endConfirmOpen = false; SetVisible(endConfirm, false); Session.SetViewInteraction(false); };
+            Action closeEndConfirm = () => { endConfirmOpen = false; SetVisible(endConfirm, false); Session.SetViewInteraction(false); };
+            Find<Button>("end-route").clicked += () => { endConfirmOpen = true; Session.SetViewInteraction(true); SetVisible(endConfirm, true); endConfirm.BringToFront(); };
+            Find<Button>("keep-going").clicked += closeEndConfirm;
+            endConfirm.RegisterCallback<PointerDownEvent>(e => { if (e.target == endConfirm) closeEndConfirm(); });
+            endConfirm.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == UnityEngine.KeyCode.Escape) closeEndConfirm(); });
             Find<Button>("end").clicked += () =>
             {
                 endConfirmOpen = false;
@@ -126,18 +134,23 @@ namespace IndoorNavigation.UI.Screens
             SetVisible(detailsButton, !lost);
             SetVisible(showTipsButton, lost);
             mapStatus.text = lost ? (Session.LastKnownPose.HasValue && Session.LastKnownPose.Value.Floor == Session.View.FloorShown ? "Last known position" : "Last position: another floor")
-                : Session.View.HoldView ? "View locked" : "";
+                : Session.CameraDenied ? "Camera off · dot stays where set"
+                : Session.View.HoldView && Session.ArAvailable ? "View locked" : "";
             SetVisible(mapStatus, mapStatus.text.Length > 0);
 
             SetVisible(positionBanner, Session.PositionState != PositionState.Found && !Session.AwaitingFloorChange);
             SetVisible(floorCard, Session.AwaitingFloorChange);
             string next = Session.NextFloor.ToString(CultureInfo.InvariantCulture);
             floorQuestion.text = "Are you on floor " + next + "?";
+            floorDetail.text = Session.DetectsFloorChanges
+                ? "The app switches floor automatically, or tap below once you arrive."
+                : "Confirm at the top of the stairs or after leaving the lift.";
             confirmFloor.text = "I'm on floor " + next;
 
             destination.text = Session.Destination.Name;
             double metres = RouteProgress.RemainingMetres(Session.Route, Session.NextNodeIndex, Session.Pose);
             remaining.text = Wording.Where(Session.Venue, Session.Destination) + " · " + Wording.Minutes(metres) + " · " + Wording.Metres(metres);
+            endDetail.text = "You're " + Wording.Minutes(metres) + " from " + Session.Destination.Name + ". You can find it again from search.";
             map.Tuning = Session.Tuning;
             map.Show(
                 Session.Venue, Session.Route, Session.View.FloorShown,

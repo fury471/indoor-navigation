@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using IndoorNavigation.Core.Ports;
+using IndoorNavigation.Core.Routing;
 using IndoorNavigation.Core.Venue;
 
 namespace IndoorNavigation.Adapters.Placeholders
@@ -48,11 +49,13 @@ namespace IndoorNavigation.Adapters.Placeholders
 
             if (kind == SearchAnswerKind.Suggestions && printing)
             {
-                return SearchAnswer.Found(new[]
-                {
-                    new Suggestion("printer", "Black and white, in the office on floor 1"),
-                    new Suggestion("colour-printer", "Colour, in the studio on floor 2"),
-                });
+                return request.AvoidStairs
+                    ? SearchAnswer.Found(new[] { new Suggestion("printer", "Black and white, step-free in the office on floor 1") })
+                    : SearchAnswer.Found(new[]
+                    {
+                        new Suggestion("printer", "Black and white, in the office on floor 1"),
+                        new Suggestion("colour-printer", "Colour, in the studio on floor 2"),
+                    });
             }
 
             switch (kind)
@@ -76,9 +79,13 @@ namespace IndoorNavigation.Adapters.Placeholders
         public static SearchAnswer SearchCatalogue(VenuePackage venue, SearchRequest request, SearchAnswerKind? forced = null)
         {
             string text = (request.Text ?? "") + " " + (request.Answer ?? "");
+            GraphNode startNode = request.AvoidStairs
+                ? venue.Graph.NearestNode(venue.Area(venue.StartAreaId)?.Floor ?? 1, 0, 0)
+                : null;
             var scored = new List<(Place Place, int Score)>();
             foreach (Place place in venue.Places)
             {
+                if (request.AvoidStairs && !HasStepFreeRoute(venue, startNode, place)) continue;
                 int score = Score(place, text);
                 if (score > 0) scored.Add((place, score));
             }
@@ -127,6 +134,13 @@ namespace IndoorNavigation.Adapters.Placeholders
             "a", "an", "and", "the", "to", "is", "are", "in", "on", "of", "at", "it", "i", "me", "my", "we",
             "where", "want", "go", "get", "need", "find", "please", "can", "how", "there", "here", "for", "with", "show",
         };
+
+        private static bool HasStepFreeRoute(VenuePackage venue, GraphNode startNode, Place place)
+        {
+            string approach = venue.ApproachNodeOf(place);
+            if (approach == null) return false;
+            return startNode == null || RoutePlanner.FindRoute(venue.Graph, startNode.Id, approach, new RouteOptions(avoidStairs: true)) != null;
+        }
 
         private static List<(Place, int)> AllPlaces(VenuePackage venue)
         {

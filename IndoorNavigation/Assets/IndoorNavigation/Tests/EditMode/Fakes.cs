@@ -116,7 +116,14 @@ namespace IndoorNavigation.Core.Tests
             LocatingFloor = floor;
         }
 
-        public void Stop() => LocatingArea = null;
+        public int StopCalls { get; private set; }
+
+        public void Stop()
+        {
+            StopCalls++;
+            LocatingArea = null;
+            LocatingFloor = null;
+        }
 
         // Door fix: the first mark takes the left corner, the second fixes the position at the door.
         public bool TryingMap { get; set; } = true;
@@ -177,7 +184,20 @@ namespace IndoorNavigation.Core.Tests
         /// <summary>When set, the next <see cref="SetPosition"/> is refused with this message.</summary>
         public string FailNextSet { get; set; }
 
-        public bool CameraDenied { get; set; }
+        public bool CameraDenied
+        {
+            get => cameraDenied;
+            set
+            {
+                if (cameraDenied == value) return;
+                cameraDenied = value;
+                CameraChanged?.Invoke();
+            }
+        }
+
+        public event Action CameraChanged;
+
+        private bool cameraDenied;
 
         public bool SetPosition(PlanPose pose)
         {

@@ -18,6 +18,9 @@ namespace IndoorNavigation.Editor
         public const string UsageText =
             "Indoor Navigation uses the barometer to notice when you change floors by lift or stairs.";
 
+        public const string CameraUsageFallback =
+            "Indoor Navigation uses the camera to track your position and display AR directions.";
+
         [PostProcessBuild(210)]
         public static void Configure(BuildTarget target, string exportPath)
         {
@@ -28,14 +31,21 @@ namespace IndoorNavigation.Editor
             var plist = new PlistDocument();
             plist.ReadFromFile(plistPath);
             plist.root.SetString("NSMotionUsageDescription", UsageText);
+            if (!plist.root.values.ContainsKey("NSCameraUsageDescription")
+                || string.IsNullOrWhiteSpace(plist.root["NSCameraUsageDescription"].AsString()))
+            {
+                plist.root.SetString("NSCameraUsageDescription", CameraUsageFallback);
+            }
             plist.WriteToFile(plistPath);
 
             string projectPath = PBXProject.GetPBXProjectPath(exportPath);
             var project = new PBXProject();
             project.ReadFromFile(projectPath);
-            project.AddFrameworkToProject(project.GetUnityFrameworkTargetGuid(), "CoreMotion.framework", false);
+            string frameworkTarget = project.GetUnityFrameworkTargetGuid();
+            project.AddFrameworkToProject(frameworkTarget, "CoreMotion.framework", false);
+            project.AddFrameworkToProject(frameworkTarget, "AVFoundation.framework", false);
             project.WriteToFile(projectPath);
-            UnityEngine.Debug.Log("[MotionUsage] NSMotionUsageDescription set, CoreMotion linked");
+            UnityEngine.Debug.Log("[MotionUsage] NSMotionUsageDescription & NSCameraUsageDescription checked, CoreMotion & AVFoundation linked");
         }
     }
 }

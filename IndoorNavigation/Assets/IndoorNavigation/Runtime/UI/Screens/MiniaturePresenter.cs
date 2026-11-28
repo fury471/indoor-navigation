@@ -37,6 +37,9 @@ namespace IndoorNavigation.UI.Screens
 
         private readonly NavigationIcon stepIcon = new NavigationIcon("right");
         private readonly IMiniatureView view;
+        private readonly Button stepsButton;
+        private readonly VisualElement instructionIcon;
+        private readonly VisualElement warningIcon;
         private readonly Label instruction;
         private readonly Label destination;
         private readonly Label summary;
@@ -63,8 +66,12 @@ namespace IndoorNavigation.UI.Screens
             viewport = Find<VisualElement>("viewport");
             labelLayer = Find<VisualElement>("labels");
             var panels = new NavigationPanels(root, session);
-            Find<Button>("steps").clicked += panels.ShowSteps;
-            Find<VisualElement>("instruction-icon").Add(stepIcon);
+            stepsButton = Find<Button>("steps");
+            stepsButton.clicked += panels.ShowSteps;
+            instructionIcon = Find<VisualElement>("instruction-icon");
+            warningIcon = Find<VisualElement>("warning-icon");
+            instructionIcon.Add(stepIcon);
+            warningIcon.Add(new NavigationIcon("warning", NavigationIcon.Warning));
             viewport.Insert(0, picture);
             picture.style.position = Position.Absolute;
             picture.style.left = 0;
@@ -104,13 +111,19 @@ namespace IndoorNavigation.UI.Screens
             if (Session.Route == null || Session.Destination == null) return;
 
             destination.text = Session.Destination.Name;
-            instruction.text = Session.State == SessionState.Navigating ? Wording.Instruction(Session).Title : "Route to " + Session.Destination.Name;
+            bool navigating = Session.State == SessionState.Navigating;
+            bool lost = navigating && Session.PositionState != PositionState.Found;
+            instruction.text = lost ? "Position uncertain" : navigating ? Wording.Instruction(Session).Title : "Route to " + Session.Destination.Name;
             stepIcon.Kind = Wording.InstructionIcon(Session);
+            stepsButton.EnableInClassList("instruction-card--warning", lost);
+            SetVisible(instructionIcon, !lost);
+            SetVisible(warningIcon, lost);
             string via = Session.Route.UsesStairs ? " · stairs" : Session.Route.UsesLift ? " · lift" : "";
-            summary.text = Session.State == SessionState.Navigating ? Wording.Instruction(Session).Detail
+            summary.text = lost ? "Turn instructions are paused"
+                : navigating ? Wording.Instruction(Session).Detail
                 : Wording.Where(Session.Venue, Session.Destination) + " · " + Wording.Metres(Session.Route.LengthMetres) + via;
 
-            PlanPose? you = Session.PositionState == PositionState.Found ? Session.Pose : (PlanPose?)null;
+            PlanPose? you = Session.PositionState == PositionState.Found ? Session.Pose : Session.LastKnownPose;
             if (!NeedsRebuild(you)) return;
 
             builtVenue = Session.Venue;

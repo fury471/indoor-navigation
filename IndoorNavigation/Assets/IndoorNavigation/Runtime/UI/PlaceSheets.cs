@@ -15,7 +15,8 @@ namespace IndoorNavigation.UI
     /// </summary>
     public sealed class ReportSheet
     {
-        private static readonly string[] Categories = { "Wrong information", "Route problem", "Position problem", "Something else" };
+        private static readonly string[] PlaceCategories = { "The item isn't here", "The location is wrong", "I couldn't get in", "Something else" };
+        private static readonly string[] GeneralCategories = { "Wrong information", "Route problem", "Position problem", "Something else" };
 
         private readonly AppSession session;
         private readonly VisualElement overlay;
@@ -23,6 +24,7 @@ namespace IndoorNavigation.UI
         private readonly VisualElement chips;
         private readonly TextField text;
         private readonly Button send;
+        private string[] activeCategories = PlaceCategories;
         private string category;
         private string placeId;
 
@@ -46,26 +48,37 @@ namespace IndoorNavigation.UI
             text = new TextField { multiline = true, maxLength = 500 };
             text.AddToClassList("text-field");
             text.AddToClassList("report-field");
-            SearchField.Decorate(text, "What is wrong? (optional)");
+            text.textEdition.placeholder = "Add a note, e.g. what was missing or blocked (optional)";
             sheet.Add(text);
-            NavigationPanels.Text(sheet, "Saved on this phone with the session log, for the study team.", "small");
+            NavigationPanels.Text(sheet, "The building team reviews every report before anything on the map changes.", "small");
             send = NavigationPanels.Action(sheet, "Send report", Send, true);
             NavigationPanels.Action(sheet, "Cancel", Close);
             overlay.Add(sheet);
             overlay.RegisterCallback<PointerDownEvent>(e => { if (e.target == overlay) Close(); });
+            overlay.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Escape) Close(); });
             root.Q(className: "screen").Add(overlay);
             ScreenPresenter.SetVisible(overlay, false);
+            session.Changed += () =>
+            {
+                if (IsOpen && (session.State == SessionState.ChoosingBuilding || session.State == SessionState.GettingData || session.State == SessionState.Locating))
+                {
+                    Close();
+                }
+            };
         }
 
         public bool IsOpen { get; private set; }
+
+        public void BringToFront() => overlay.BringToFront();
 
         /// <summary>Opens the sheet about a place (6b, G), or about the app in general (null).</summary>
         public void Open(Place place, string preset = null)
         {
             placeId = place?.Id;
-            subtitle.text = place == null ? "Tell us what went wrong." : "About " + place.Name;
+            activeCategories = place != null ? PlaceCategories : GeneralCategories;
+            subtitle.text = place == null ? "What's wrong?" : "About: " + place.Name;
             text.SetValueWithoutNotify("");
-            Choose(preset ?? (place != null ? Categories[0] : null));
+            Choose(preset ?? (place != null ? activeCategories[1] : null));
             IsOpen = true;
             session.SetViewInteraction(true);
             ScreenPresenter.SetVisible(overlay, true);
@@ -84,7 +97,7 @@ namespace IndoorNavigation.UI
         {
             category = chosen;
             chips.Clear();
-            foreach (string c in Categories)
+            foreach (string c in activeCategories)
             {
                 string value = c;
                 var chip = new Button(() => Choose(value)) { text = value };
@@ -160,6 +173,7 @@ namespace IndoorNavigation.UI
         }
 
         private readonly List<Place> shownPlaces = new List<Place>();
+        private bool autoSelected;
 
         public void Render()
         {
@@ -169,10 +183,12 @@ namespace IndoorNavigation.UI
             {
                 selected = null;
                 floorShown = int.MinValue;
+                autoSelected = false;
                 return;
             }
 
             overlay.BringToFront();
+            if (report != null && report.IsOpen) report.BringToFront();
             places.Clear();
             foreach (Suggestion s in session.Suggestions)
             {
@@ -181,10 +197,19 @@ namespace IndoorNavigation.UI
             }
 
             if (selected != null && !places.Contains(selected)) selected = null;
-            title.text = places.Count == 1 ? "1 place on the map" : places.Count + " places on the map";
+            title.text = !session.BrowsedCatalogue && !string.IsNullOrWhiteSpace(session.RequestText)
+                ? session.RequestText
+                : places.Count == 1 ? "1 place on the map" : places.Count + " places on the map";
             if (floorShown == int.MinValue) floorShown = FirstFloor();
             RenderFloors();
             RenderMap();
+            if (!autoSelected && !session.BrowsedCatalogue && shownPlaces.Count > 0)
+            {
+                autoSelected = true;
+                selected = shownPlaces[0];
+                RenderMap();
+            }
+
             RenderCard();
         }
 
@@ -219,7 +244,7 @@ namespace IndoorNavigation.UI
             foreach (KeyValuePair<int, int> c in counts)
             {
                 int f = c.Key;
-                var chip = new Button(() => { floorShown = f; selected = null; Render(); }) { text = Wording.Floor(f) + " · " + c.Value };
+                var chip = new Button(() => { floorShown = f; selected = null; autoSelected = false; Render(); }) { text = Wording.Floor(f) + " · " + c.Value };
                 chip.AddToClassList("floor-chip");
                 chip.EnableInClassList("floor-chip--on", f == floorShown);
                 floors.Add(chip);
@@ -261,8 +286,10 @@ namespace IndoorNavigation.UI
             if (!string.IsNullOrEmpty(place.Description)) NavigationPanels.Text(card, place.Description, "body");
             if (!string.IsNullOrEmpty(place.Hint)) NavigationPanels.Text(card, place.Hint, "small");
             NavigationPanels.Text(card, place.LastChecked == null ? "No check date recorded" : "Record checked " + place.LastChecked, "small");
-            NavigationPanels.Action(card, "Route here", () => session.PickPlace(place.Id), true);
-            NavigationPanels.Action(card, "Report wrong information", () => report.Open(place));
+            NavigationPanels.Action(card, "Route here", () => session.PickPlace(place.Id), true).name = "place-route-here";
+            var reportButton = new Button(() => report.Open(place)) { name = "place-report", text = "Report wrong information" };
+            reportButton.AddToClassList("text-button");
+            card.Add(reportButton);
         }
 
         private void Select(Place place)

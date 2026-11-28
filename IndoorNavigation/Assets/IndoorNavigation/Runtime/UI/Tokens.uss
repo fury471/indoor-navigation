@@ -1317,6 +1317,7 @@ Button.list-row:active { background-color: var(--accent-soft); }
 
 /* Build 23 · places on the map (4d, 6, 6b) and setting the position by hand (1c). */
 .place-map { position: absolute; left: 0; top: 0; right: 0; bottom: 0; padding: 60px 16px 34px 16px; background-color: var(--ground); }
+.place-map > .map { min-height: 140px; flex-shrink: 1; }
 .place-map-header { flex-direction: row; align-items: center; margin: 0 0 8px 0; }
 .place-map-header > .title { margin: 0 0 0 8px; flex-shrink: 1; }
 .place-map-floors { flex-direction: row; flex-wrap: wrap; margin: 0 0 4px 0; }
@@ -1324,8 +1325,10 @@ Button.list-row:active { background-color: var(--accent-soft); }
 .floor-chip--on { background-color: var(--accent); border-color: var(--accent); color: #FFFFFF; }
 .place-card { flex-shrink: 0; }
 .place-card > .button { margin: 8px 0 0 0; }
+.place-card > .text-button { margin: 4px 0 0 0; align-self: center; }
 .report-chips { flex-direction: row; flex-wrap: wrap; margin: 0 0 8px 0; }
 .report-field { min-height: 96px; white-space: normal; }
-.welcome { position: absolute; left: 0; top: 0; right: 0; bottom: 0; padding: 96px 24px 34px 24px; background-color: var(--surface); }
-.welcome > .title { font-size: 30px; margin: 0 0 12px 0; }
-.photo { height: 180px; border-radius: 16px; margin: 0 0 12px 0; -unity-background-scale-mode: scale-and-crop; }
+.report-field > .unity-text-field__input { -unity-text-align: upper-left; white-space: normal; }
+.welcome { position: absolute; left: 0; top: 0; right: 0; bottom: 0; padding: 60px 20px 34px 20px; background-color: var(--surface); }
+.welcome > .title { font-size: 30px; margin: 0 0 8px 0; }
+.photo { flex-grow: 1; min-height: 180px; border-radius: 20px; margin: 0 16px 12px 16px; -unity-background-scale-mode: scale-and-crop; }

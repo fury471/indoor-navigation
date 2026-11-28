@@ -169,14 +169,22 @@ namespace IndoorNavigation.Core.Routing
 
         /// <summary>
         /// The direction change at node <paramref name="i"/>, from the leg into it to the leg out of it.
-        /// Very short legs (a door's approach) are measured over the next leg instead, so a door step
-        /// does not read as a sharp turn.
+        /// Very short legs (such as a user start node right before a junction, or a door's approach) look
+        /// further along the same floor so a real turn is not dropped and a tiny jog does not read as a sharp turn.
         /// </summary>
         public static bool TryTurn(IReadOnlyList<GraphNode> nodes, int i, out ManoeuvreKind kind)
         {
             kind = ManoeuvreKind.Left;
             if (i <= 0 || i >= nodes.Count - 1) return false;
-            GraphNode a = nodes[i - 1], b = nodes[i], c = nodes[i + 1];
+            GraphNode b = nodes[i];
+            int ai = i - 1;
+            while (ai > 0 && nodes[ai].Floor == b.Floor && RouteGraph.PlanDistance(nodes[ai].X, nodes[ai].Z, b.X, b.Z) < ShortLegMetres
+                && nodes[ai - 1].Floor == b.Floor)
+            {
+                ai--;
+            }
+
+            GraphNode a = nodes[ai], c = nodes[i + 1];
             if (a.Floor != b.Floor || c.Floor != b.Floor) return false;
             double ux = b.X - a.X, uz = b.Z - a.Z, vx = c.X - b.X, vz = c.Z - b.Z;
             double lu = Math.Sqrt((ux * ux) + (uz * uz)), lv = Math.Sqrt((vx * vx) + (vz * vz));

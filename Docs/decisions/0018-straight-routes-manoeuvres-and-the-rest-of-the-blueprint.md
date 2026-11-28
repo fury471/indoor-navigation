@@ -63,15 +63,15 @@ Fury's standing rule applies: nothing hard-coded or coupled; methods from publis
    - **Stairs S1.** Fury's guard rails ring the stairwell on floors 2 and 3, so the stairs node there is moved to the nearest spot outside the rail. That is 1.3 m on floor 2 and 2.2 m on floor 3, on different sides. **Check on site** where the stairs are entered on each floor.
    - **The lifts.** Lift shafts stack, so the lift nodes stay where floors 1 and 3 have them. Floor 2's pins and drawn lift fronts are 0.5–0.8 m north of floors 1 and 3. The lift door legs on floor 2 cross the drawn lift front by that much. **Check on site.**
 6. **The remaining screens**, each from the session, none with a service it does not have:
-   - **0 Welcome.** First start only.
-   - **0b Camera access off.** Open Settings, or continue without the camera: the dot stays where it is put.
-   - **1b Room not recognised.** The reminder screen says so plainly.
+   - **0 Welcome.** First start only, with the three numbered steps and camera privacy note.
+   - **0b Camera access off.** Checked natively on iOS with `AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo` (`IndoorNavigationBridge.mm`, `AVFoundation.framework` in `ConfigureMotionUsage.cs`) rather than `Application.HasUserAuthorization(UserAuthorization.WebCam)`, which returned `false` on stripped IL2CPP builds without the WebCam module and ran before Screen 1. ARKit prompts when Screen 1 starts; `IPositionSource.CameraChanged` updates the session immediately if permission changes in Settings. Open Settings, or continue without the camera: 1c accepts a single tap (direction optional), AR tilt-switching and the first-start AR tip stay off, and the dot stays where it is put.
+   - **1b Can't recognise this room yet.** The reminder screen says so plainly, with door fixes and setting the position on the map.
    - **1c Set your position on the map.**
-     - The user taps where they stand, then a spot ahead.
+     - With the camera on, the user taps where they stand, then a spot ahead; with the camera off, one tap is enough (or a second tap for direction).
      - With the phone held upright that way, one point and one heading fix the alignment (`PlanAlignment.FromPose`).
      - The floor height comes from the floor plane under the phone, or 1.3 m below the camera.
-     - Tracking carries on from there.
-   - **4d / 6 / 6b.** The current places as pins on one floor at a time. A tap shows the details with Route here and Report wrong information.
+     - Tracking carries on from there when the camera is on. Also reachable directly from F3 during navigation.
+   - **4d / 6 / 6b, and 5b.** The current places as pins on one floor at a time (`Show on map` returns to the list; `Choose on map` returns to Screen 2; `Back` from Preview restores the map when picked from a pin). A tap shows the details with Route here and Report wrong information. On 5b (no step-free route), `Show step-free places` offers step-free places of the same type.
    - **B4, E2, F, G and H toasts.** These are short notices for 4 s (`SessionNotice`). "Position found" shows only after a loss of at least 2 s, so a tracking flicker gives no toast.
    - **G** shows the place's photo when the package has one (`Place.Photo`, read only inside the package folder). Otherwise it shows the map, as before.
    - **H Report a problem.** A category and a few words, kept in the session log on the phone. No server receives it.
@@ -98,5 +98,5 @@ Fury's standing rule applies: nothing hard-coded or coupled; methods from publis
 - Allen, G. L. (2000). Principles and practices for communicating route knowledge. *Applied Cognitive Psychology*, 14(4), 333–359.
 - Daniel, M.-P. and Denis, M. (2004). The production of route directions: investigating conditions that favour conciseness in spatial discourse. *Applied Cognitive Psychology*, 18(1), 57–75. doi:10.1002/acp.941
 - Klippel, A., Dewey, C., Knauff, M., Richter, K.-F., Montello, D. R., Freksa, C. and Loeliger, E.-A. (2004). Direction concepts in wayfinding assistance systems. In J. Baus, C. Kray and R. Porzel (eds.), *Workshop on Artificial Intelligence in Mobile Systems (AIMS'04)*, 1–8. SFB 378 Memo 84, Saarbrücken.
-- Unity. `Application.RequestUserAuthorization` and `Application.HasUserAuthorization` (camera access on iOS). https://docs.unity.com/en-us/engine/6000.6/script-reference/unityengine/application/requestuserauthorization
+- Apple Inc. `AVCaptureDevice.authorizationStatusForMediaType:` (AVFoundation, camera access on iOS). https://developer.apple.com/documentation/avfoundation/avcapturedevice/authorizationstatus(for:)
 - Dijkstra, E. W. (1959), already cited in `RoutePlanner`: the grid search that links new places in the package tool.

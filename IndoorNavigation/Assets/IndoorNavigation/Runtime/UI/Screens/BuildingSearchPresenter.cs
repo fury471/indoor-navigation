@@ -69,17 +69,20 @@ namespace IndoorNavigation.UI.Screens
             welcome.AddToClassList("welcome");
             var icon = new VisualElement();
             icon.AddToClassList("icon-tile");
-            icon.Add(new NavigationIcon("building"));
+            icon.AddToClassList("icon-tile--solid");
+            icon.Add(new NavigationIcon("place", NavigationIcon.White));
             welcome.Add(icon);
-            NavigationPanels.Text(welcome, "Find your way inside", "title");
-            NavigationPanels.Text(welcome, "Indoor Navigation guides you to rooms and things inside a building: a map when you hold the phone low, arrows in the camera view when you raise it.", "body");
+            NavigationPanels.Text(welcome, "Indoor Navigation", "title");
+            NavigationPanels.Text(welcome, "Find places and things in mapped buildings, and get guided there.", "body");
             VisualElement card = ListRows.Card(welcome);
-            ListRows.Info(card, ListRows.Tile("building"), "Choose your building", "Its plan is saved on the phone, so guidance works without a connection.").AddToClassList("list-row--plain");
-            ListRows.Info(card, ListRows.Tile("search"), "Say what you need", "A room, or a need such as a printer.").AddToClassList("list-row--plain");
-            ListRows.Info(card, ListRows.Tile("straight"), "Follow the route", "The camera recognises where you are. Nothing is uploaded.").AddToClassList("list-row--plain");
+            ListRows.Info(card, ListRows.Number("1"), "Choose your building and download its map", "Saved on the phone so later visits start faster.").AddToClassList("list-row--plain");
+            ListRows.Info(card, ListRows.Number("2"), "Look around, so the app knows where you are", "Or set your position at a door or on the map.").AddToClassList("list-row--plain");
+            ListRows.Info(card, ListRows.Number("3"), "Say what you need, then follow the map or AR arrows", "Hold the phone low for the map, raise it for AR.").AddToClassList("list-row--plain");
             var spacer = new VisualElement();
             spacer.AddToClassList("spacer");
             welcome.Add(spacer);
+            NavigationPanels.Text(welcome, "The camera is asked for after the download and only used to find your position. Camera images stay on this phone.", "small")
+                .AddToClassList("footnote");
             NavigationPanels.Action(welcome, "Get started", () =>
             {
                 PlayerPrefs.SetInt(WelcomeKey, 1);

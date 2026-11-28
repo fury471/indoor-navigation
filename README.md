@@ -11,7 +11,7 @@ Owner: Fury (fury471). Licence: MIT.
 | Part | State |
 |---|---|
 | Walking skeleton: ten visitor screens, the session statechart, route planner, sample two-floor package, developer panel | Done; device-tested 26 Oct |
-| Visitor screens against the October blueprint | Build 22 (the whole route matched, the route from you, reroute after 3 s, corridor centring, wall correction; decision 17) was tested on the iPhone on 28 Nov: the route still bent at junctions out of line, and the instruction card was unfinished. Build 23 is in the source (decision 18): routes straightened between junctions, the line from you straight to where you are going, real turn-by-turn instructions with icons and an AR turn sign, Fix position doors named once each, and the blueprint's remaining screens (0, 0b, 1b, 1c, 4d, 6, 6b, the B4/E2/F/G/H toasts, H, G's photo, V3b). Unity build and iPhone check pending. See `Docs/blueprint-refinement.md` and `Docs/device-tests.md` |
+| Visitor screens against the October blueprint | Build 22 (the whole route matched, the route from you, reroute after 3 s, corridor centring, wall correction; decision 17) was tested on the iPhone on 28 Nov: the route still bent at junctions out of line, and the instruction card was unfinished. Build 23 is in the source (decision 18): routes straightened between junctions, the line from you straight to where you are going, real turn-by-turn instructions with icons and an AR turn sign, Fix position doors named once each, the blueprint's remaining screens (0, 0b, 1b, 1c, 4d, 5b, 6, 6b, the B4/E2/F/G/H toasts, H, G's photo, V3b), and the native `AVCaptureDevice` fix for iOS camera-permission detection. Unity iOS re-export and iPhone check pending. See `Docs/blueprint-refinement.md` and `Docs/device-tests.md` |
 | Real phone attitude (raise for AR, lower for 2D) | Done; device-tested 26 Oct |
 | Real position from ARKit world maps, aligned to the plan by door corners (decision 7) | Works, but too slow and unreliable on its own (lab visit 1, builds 4–6) |
 | **Where are you?** when the map is slow: mark the door of the room you're in, or of the corridor door you're at (decision 11), or set your position on the map (decision 18); Fix position at any time | Doors named from the package (build 23); device test pending |
@@ -36,7 +36,7 @@ You need:
 
 Then:
 1. Clone the repo and open the folder `IndoorNavigation/` in Unity Hub. Let the packages resolve.
-2. **Window → General → Test Runner → EditMode → Run All.** Expect 343 tests (328 Core, 14 adapter and one UI integration test; seven IKDC package tests are skipped when `StreamingAssets/IKDC` is absent). The UI test temporarily enters Play mode to exercise the real screens at phone sizes and saves PNGs to `Library/BlueprintReview`. See `Docs/device-tests.md` for the latest verification.
+2. **Window → General → Test Runner → EditMode → Run All.** Expect 422 tests (395 Core, 26 adapter and one UI integration test; 19 IKDC package tests are skipped when `StreamingAssets/IKDC` is absent). The UI test temporarily enters Play mode to exercise the real screens at phone sizes and saves PNGs to `Library/BlueprintReview`. See `Docs/device-tests.md` for the latest verification.
 3. Open `Assets/IndoorNavigation/Scenes/App.unity` and press Play. In the Editor, position and phone attitude are placeholders that you drive from the keyboard (on screen 1, choose the floor, then **Tell the app where I am** works with sample doors):
 
    | Key | Does |
@@ -63,9 +63,9 @@ No local Mac is required: Unity exports an Xcode project on Windows, GitHub Acti
    .\Tools\Package-Xcode.ps1 -ExportDirectory E:\IndoorNavigationBuilds\position-010\Xcode -ZipPath E:\IndoorNavigationBuilds\position-010\xcode-export.zip
    ```
    It checks the export, refuses to overwrite a ZIP and prints its SHA-256.
-   From build 21, first check that the export's `Info.plist` asks for Motion & Fitness, or the app stops when the barometer starts:
+   From build 21, first check that the export's `Info.plist` includes the Motion & Fitness and Camera usage descriptions (`ConfigureMotionUsage.cs` sets both and links `CoreMotion` and `AVFoundation`):
    ```powershell
-   Select-String -LiteralPath E:\IndoorNavigationBuilds\position-010\Xcode\Info.plist -Pattern NSMotionUsageDescription -Context 0,1
+   Select-String -LiteralPath E:\IndoorNavigationBuilds\position-010\Xcode\Info.plist -Pattern 'NS(Motion|Camera)UsageDescription' -Context 0,1
    ```
 3. GitHub → Releases → new release with a new tag (`export-position-010`) on the commit you pushed, attach `xcode-export.zip`.
 4. GitHub → Actions → **iOS unsigned build** → Run workflow with `export_tag` = that tag and `build_runner` = `macos-15` (Apple Silicon). If changing from a queued Intel run, cancel the old run and start a new workflow run after pushing the workflow update. Re-running the old run retains its old workflow definition. Intel remains available through `macos-15-intel`.

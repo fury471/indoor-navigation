@@ -55,6 +55,25 @@ namespace IndoorNavigation.Core.Tests
         }
 
         [Test]
+        public void FloorLinks_WithOffsetLandings_CountOnlyFloorChangeCost()
+        {
+            // Package 1.6.2: stairwell guard rails put stairs-2 and stairs-3 on opposite sides in (x, z);
+            // EdgeCost must match Route.LengthMetres and not charge cross-floor plan offset as walked metres.
+            var nodes = new[]
+            {
+                new GraphNode("s1", NodeKind.Stairs, 1, 34.6, 33.3),
+                new GraphNode("s2", NodeKind.Stairs, 2, 33.4, 32.8),
+                new GraphNode("s3", NodeKind.Stairs, 3, 36.8, 33.3),
+            };
+            var edge12 = new GraphEdge("s1", "s2", EdgeKind.Stairs, stepFree: false);
+            var edge23 = new GraphEdge("s2", "s3", EdgeKind.Stairs, stepFree: false);
+            var g = new RouteGraph(nodes, new[] { edge12, edge23 });
+
+            Assert.AreEqual(RoutePlanner.FloorChangeCost, RoutePlanner.EdgeCost(g, edge12), 1e-9);
+            Assert.AreEqual(RoutePlanner.FloorChangeCost, RoutePlanner.EdgeCost(g, edge23), 1e-9);
+        }
+
+        [Test]
         public void StartEqualsEnd_IsARouteOfOneNode()
         {
             Route route = RoutePlanner.FindRoute(graph, "j1", "j1", new RouteOptions());

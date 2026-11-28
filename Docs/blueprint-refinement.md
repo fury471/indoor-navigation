@@ -28,7 +28,7 @@ Shared styles use the blueprint's teal, white and grey palette, orange destinati
 
 ## Validation
 
-Unity 6000.3.24f1 runs the complete EditMode suite, including a UI test that enters Play mode, loads the real UXML and presenters, and renders into a texture. The suite has **343 tests**: 328 Core, 14 adapter and one UI integration test. The seven IKDC package tests require the local IKDC package.
+Unity 6000.3.24f1 runs the complete EditMode suite, including a UI test that enters Play mode, loads the real UXML and presenters, and renders into a texture. The suite has **422 tests**: 395 Core, 26 adapter and one UI integration test. Nineteen IKDC package tests require the local IKDC package.
 
 The UI test exercises the sample two-floor flow at 390 x 844 and 375 x 667. When the IKDC package is installed, it also exercises the real plan at 402 x 874. It covers building details, typing suggestions, route preview, steps, floor selection, another floor, lost position, recovery, AR, locked AR-to-map switching and ending a route. Assertions check touch-target heights, screen bounds and map-control clipping. Rendered PNGs and test XML are under `IndoorNavigation/Library/BlueprintReview/`, excluded from git.
 
@@ -66,15 +66,15 @@ Build 22 was tested on the iPhone (28 Nov). The route bent where the corridor ra
 |---|---|
 | Instruction card (p. 7, 15): manoeuvre title, "In 20 m, through the open door", matching icon; tap for 5c | `Manoeuvres` from the route: slight, turn, sharp, turn around, door, stairs up/down, lift, arrive; the distance along the route; doors joined to their turn. 5c lists the same steps |
 | A: a bent turn arrow at the turn | A turn sign at the next turn within 15 m in sight (`ArRouteOverlay.ShowTurn`) |
-| 0 Welcome | First start only, over V1 |
-| 0b Camera access off | On screen 1: Open Settings, or Continue without camera (a hand-set dot) |
-| 1b Room not recognised | The reminder after the waiting time is titled so, with "Set my position on the map" |
-| 1c Set your position on the map | Screen 1c: tap where you stand, then a spot ahead; "I'm here" fixes the position from one point and a heading |
-| 4d Suggestions on the map; 6 Choose a place on the map; 6b Place details | One map view of the current places, one floor at a time; a pin opens the details with Route here and Report wrong information |
-| B4, E2, F (found), G (Found it), H (sent): toasts | `SessionNotice`, shown for 4 s at the top of any screen |
-| H Report a problem | Category, a few words, Send; kept in the session log on the phone |
-| G with photo | The package's photo of the place when there is one; the map otherwise |
-| V3b Use the saved version | Offered when the update or download failed before anything was loaded |
+| 0 Welcome | First start only, over V1: numbered 1–3 steps and camera privacy note |
+| 0b Camera access off | Checked natively via `AVCaptureDevice` (`IndoorNavigationBridge.mm`); on screen 1: Open Settings, or Continue without camera (1-tap map placement, 2D-only navigation, no AR tilt or tip) |
+| 1b Can't recognise this room yet | The reminder after the waiting time is titled so, with door fixes and "Choose my position on the map" |
+| 1c Set your position on the map | Screen 1c: tap where you stand, then a spot ahead (single tap when camera is off); "I'm here" fixes the position; also reachable from F3 |
+| 4d Suggestions on the map; 6 Choose a place on the map; 6b Place details; 5b Step-free | One map view of the current places, one floor at a time (`Best match` pill on top list result, compact 2-row footer on short screens, `Show step-free places` on 5b); a pin opens details with Route here and Report wrong information |
+| B3, B4, D, E, E2, F (found), G (Found it), H (sent) | Remaining minutes on B3, warning card on D when lost, barometer-aware E subtitle, and `SessionNotice` toasts shown for 4 s at the top of any screen |
+| H Report a problem | Place-specific or route categories, multiline note, Send; kept in the session log on the phone |
+| G with photo | The package's photo of the place when there is one (hiding the duplicate map); the map otherwise |
+| V3b Use the saved version | Offered when the update or download failed before anything was loaded, with connection-check footer note |
 
 Not built: the clarifying question and the described-need search with a language model (3, 3b). The local catalogue search stays.
 
