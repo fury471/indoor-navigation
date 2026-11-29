@@ -68,6 +68,9 @@ namespace IndoorNavigation.Core.Positioning
 
         public int Count => order.Count;
 
+        /// <summary>0-based position of <see cref="Current"/> in the order.</summary>
+        public int Index => index;
+
         /// <summary>The map to try now; null when there is none.</summary>
         public string Current => order.Count == 0 ? null : order[index];
 

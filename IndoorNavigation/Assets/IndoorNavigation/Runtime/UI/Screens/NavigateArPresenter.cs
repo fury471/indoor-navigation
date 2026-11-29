@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 using IndoorNavigation.Core.Ports;
 using IndoorNavigation.Core.Routing;
@@ -34,13 +36,24 @@ namespace IndoorNavigation.UI.Screens
         private readonly RouteView minimap = new RouteView();
         private readonly NavigationPanels panels;
         private readonly Button hold;
+        private readonly ScanGuide scan = new ScanGuide();
         private bool pinVisible;
         private string lastPinDestination;
         private int lastPinMetres = int.MinValue;
 
-        public NavigateArPresenter(VisualElement root, AppSession session, PinLookup pin = null) : base(root, session)
+        public NavigateArPresenter(VisualElement root, AppSession session, PinLookup pin = null, Func<IReadOnlyList<Vector2>> featurePoints = null) : base(root, session)
         {
             pinLookup = pin;
+            // F2 (build 24, blueprint p. 10): while the position is uncertain, the positioning guide of
+            // screen 1 frames the view around "Look around slowly", with ARKit's feature points as dots.
+            scan.style.position = Position.Absolute;
+            scan.style.left = 0;
+            scan.style.top = 0;
+            scan.style.right = 0;
+            scan.style.bottom = 0;
+            scan.Points = featurePoints;
+            Find<VisualElement>("steps").parent.Insert(0, scan);
+            SetVisible(scan, false);
             pinMarker = Find<VisualElement>("ar-pin");
             pinLabel = Find<Label>("ar-pin-label");
             var icon = new PinIcon();
@@ -90,6 +103,8 @@ namespace IndoorNavigation.UI.Screens
             instructionDetail.text = lost ? "Arrows are hidden until you're found" : Session.AwaitingFloorChange ? "Open the map to confirm the floor" : detail;
             stepsButton.EnableInClassList("instruction-card--warning", lost);
             SetVisible(showTipsButton, lost);
+            SetVisible(scan, lost);
+            scan.Active = lost;
             SetVisible(instructionIcon, !lost);
             SetVisible(warningIcon, lost);
             hold.EnableInClassList("map-control--on", Session.View.HoldView);

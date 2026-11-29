@@ -70,6 +70,9 @@ namespace IndoorNavigation.Core.Ports
         /// <summary>True while a world map is being tried automatically.</summary>
         bool TryingMap { get; }
 
+        /// <summary>Which saved map is being tried and how far along (build 24, screen 1's progress).</summary>
+        LocateProgress Progress { get; }
+
         /// <summary>The doors whose corners are known, on every floor, for a door fix.</summary>
         IReadOnlyList<DoorInfo> Doors { get; }
 

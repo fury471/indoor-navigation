@@ -1,20 +1,28 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- 1c · Set your position on the map (build 23). Opened from 1 ("Room not recognised"), 0b
-         (Continue without camera) and Fix position. Tap where you stand, then a spot ahead of you;
-         hold the phone that way and confirm. -->
+    <!-- 1c · Set your position on the map (build 23; laid out as the blueprint, build 24). Opened from 1,
+         1b, 0b (Continue without camera) and F3. A card on top asks "Where are you?" and says the next
+         tap; tap where you stand, then a spot ahead of you; hold the phone that way and confirm. -->
     <Style src="../Tokens.uss" />
-    <ui:VisualElement class="screen">
-        <ui:VisualElement class="place-map-header">
-            <ui:Button name="back" tooltip="Back" class="map-control" />
-            <ui:Label text="Set your position" class="title" />
+    <ui:VisualElement class="screen set-screen">
+        <ui:VisualElement class="row set-header">
+            <ui:Button name="back" tooltip="Back" class="map-control set-back" />
+            <ui:VisualElement class="row card set-card">
+                <ui:VisualElement name="set-icon" class="icon-tile" />
+                <ui:VisualElement class="set-copy">
+                    <ui:Label text="Where are you?" class="strong" />
+                    <ui:Label name="step" class="small" />
+                </ui:VisualElement>
+            </ui:VisualElement>
         </ui:VisualElement>
-        <ui:Label name="step" class="body" />
         <ui:VisualElement name="floors" class="place-map-floors" />
         <ui:VisualElement name="map" class="map" />
-        <ui:Label name="message" class="warning-text" />
-        <ui:VisualElement class="row">
-            <ui:Button name="restart" text="Start over" class="button half-button" />
-            <ui:Button name="confirm" text="I'm here" class="button button--primary half-button" />
+        <ui:VisualElement class="sheet set-sheet">
+            <ui:Label name="message" class="warning-text" />
+            <ui:Label name="note" class="small" />
+            <ui:VisualElement class="row">
+                <ui:Button name="restart" text="Start over" class="button half-button" />
+                <ui:Button name="confirm" text="Confirm position" class="button button--primary half-button" />
+            </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

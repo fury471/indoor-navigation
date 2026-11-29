@@ -31,7 +31,7 @@
             </ui:VisualElement>
             <ui:Label text="Download" class="section-label" />
             <ui:VisualElement name="download-card" class="list-card" />
-            <ui:Label text="Use Wi-Fi if you can. The map stays on this phone, so later visits start faster." class="small footnote" />
+            <ui:Label name="wifi-note" text="Use Wi-Fi if you can. The map stays on this phone, so later visits start faster." class="small footnote" />
             <ui:VisualElement class="spacer" />
             <ui:Button name="download" text="Download and continue" class="button button--primary" />
             <ui:Button name="another" text="Choose another building" class="button" />

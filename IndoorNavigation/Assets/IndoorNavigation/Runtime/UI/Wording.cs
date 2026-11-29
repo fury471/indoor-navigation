@@ -70,6 +70,12 @@ namespace IndoorNavigation.UI
                 return ("Finding your position", "Turn instructions resume when you are found");
             }
 
+            // B4 (build 24): "Turn around" replaces the next step while the way lies behind the user.
+            if (session.FacingAway)
+            {
+                return ("Turn around", session.FacingAwayAfterReroute ? "You left the route. Directions updated." : "The way to go is behind you");
+            }
+
             Manoeuvre step = session.NextStep(out double metres);
             if (step == null) return ("Arrive at " + session.Destination.Name, "");
             return (StepTitle(step, session.Destination), Distance(metres) + StepExtra(step, ", "));
@@ -85,7 +91,8 @@ namespace IndoorNavigation.UI
                 return link.Kind == NodeKind.Lift ? "lift" : session.NextFloor > session.UserFloor ? "stairs-up" : "stairs-down";
             }
 
-            return session.PositionState == PositionState.Found ? IconOf(session.NextStep(out _)) : "place";
+            if (session.PositionState != PositionState.Found) return "place";
+            return session.FacingAway ? "u-turn" : IconOf(session.NextStep(out _));
         }
 
         /// <summary>The icon for a step: the arrow of the turn, a door, stairs, a lift or the pin.</summary>

@@ -177,6 +177,36 @@ namespace IndoorNavigation.Core.Session
         /// <summary>True while a world map is being tried automatically.</summary>
         public bool TryingMap => position.TryingMap;
 
+        /// <summary>Screen 1's progress: which saved map is matched now, out of how many (build 24).</summary>
+        public LocateProgress LocateProgress => position.Progress;
+
+        /// <summary>
+        /// An area's name for screen 1, without the floor ("Floor 1, inside the VR lab" becomes
+        /// "Inside the VR lab"); the id when the package does not know it.
+        /// </summary>
+        public string AreaName(string areaId)
+        {
+            if (string.IsNullOrEmpty(areaId)) return null;
+            string name = Venue?.Area(areaId)?.Name ?? areaId;
+            int comma = name.IndexOf(", ", StringComparison.Ordinal);
+            if (comma >= 0 && name.StartsWith("Floor", StringComparison.Ordinal)) name = name.Substring(comma + 2);
+            return name.Length > 0 ? char.ToUpperInvariant(name[0]) + name.Substring(1) : name;
+        }
+
+        /// <summary>
+        /// 1b · Try again: the floor's maps are tried again from the start (the hinted area first), and
+        /// the guide starts over, so the reminder comes back only after another full wait.
+        /// </summary>
+        public void RetryLocating()
+        {
+            if ((State != SessionState.Locating && !Relocating) || ChoosingFloor || position.FixingDoor != null || SettingOnMap) return;
+            if (HintedArea != null) position.StartLocating(HintedArea);
+            else position.StartLocatingOnFloor(UserFloor);
+            Log("locate", "try again on floor " + UserFloor.ToString(CultureInfo.InvariantCulture) + (HintedArea == null ? "" : ", " + HintedArea + " first"));
+            StartGuide();
+            NotifyChanged();
+        }
+
         /// <summary>The doors for a door fix: the user's floor first, nearest to the last known position first.</summary>
         public IReadOnlyList<DoorInfo> Doors => DoorList.Sorted(position.Doors, UserFloor, lastFound);
 
@@ -192,6 +222,29 @@ namespace IndoorNavigation.Core.Session
         public IReadOnlyList<VenueSummary> Venues { get; private set; } = Array.Empty<VenueSummary>();
         public string SelectedVenueId { get; private set; }
         public double DownloadProgress { get; private set; }
+
+        /// <summary>V3: checking for an update, downloading one, or opening the package on the phone (build 24).</summary>
+        public DownloadStage DownloadStage { get; private set; }
+
+        /// <summary>V3: true when this visit downloads a version; false when the phone already had the newest.</summary>
+        public bool Downloading { get; private set; }
+
+        /// <summary>V3's parts list.</summary>
+        public IReadOnlyList<DownloadPart> DownloadPartsList =>
+            DownloadParts.Of(downloadManifest, DownloadStage, Downloading, DownloadProgress, DownloadProgress >= 1 && DownloadError == null && Venue != null);
+
+        private VenueManifest downloadManifest;
+
+        /// <summary>V1 and V2: the version of this building on the phone, or null.</summary>
+        public string InstalledVersion(string venueId) => venueId == null ? null : repository.InstalledVersion(venueId);
+
+        /// <summary>V1 and V2: whether the building is on the phone, and whether the directory has a newer version.</summary>
+        public VenueOnPhone OnPhone(VenueSummary venue)
+        {
+            string installed = InstalledVersion(venue?.Id);
+            if (installed == null) return VenueOnPhone.NotOnPhone;
+            return PackageVersions.IsNewer(venue.LatestVersion, installed) ? VenueOnPhone.UpdateAvailable : VenueOnPhone.UpToDate;
+        }
 
         /// <summary>Why the download failed (screen V3b), or null.</summary>
         public string DownloadError { get; private set; }
@@ -236,6 +289,18 @@ namespace IndoorNavigation.Core.Session
 
         /// <summary>The next instruction ahead of the user, and the metres to it along the route; null without a route.</summary>
         public Manoeuvre NextStep(out double metres) => Manoeuvres.Upcoming(Steps, Route, NextNodeIndex, Pose, out metres, Tuning);
+
+        private readonly FacingCheck facing = new FacingCheck();
+        private bool facingAwayAfterReroute;
+
+        /// <summary>
+        /// B4 (build 24): the user faces away from the way the route leaves them, so the card says
+        /// "Turn around" in place of the next step (<see cref="FacingCheck"/>).
+        /// </summary>
+        public bool FacingAway => facing.IsAway && State == SessionState.Navigating && PositionState == PositionState.Found && !AwaitingFloorChange;
+
+        /// <summary>True while <see cref="FacingAway"/> began with new directions after leaving the route (B4's "You left the route").</summary>
+        public bool FacingAwayAfterReroute => FacingAway && facingAwayAfterReroute;
 
         /// <summary>The latest short message for a toast (B4, E2, F, G, H), or null.</summary>
         public SessionNotice? Notice { get; private set; }
@@ -357,6 +422,9 @@ namespace IndoorNavigation.Core.Session
             DownloadError = null;
             SavedVersion = null;
             DownloadProgress = 0;
+            DownloadStage = useSaved ? DownloadStage.Opening : DownloadStage.Checking;
+            Downloading = false;
+            downloadManifest = null;
             NotifyChanged();
             bool loading = false;
 
@@ -372,6 +440,8 @@ namespace IndoorNavigation.Core.Session
                 }
 
                 loading = true;
+                DownloadStage = DownloadStage.Opening;
+                NotifyChanged();
                 await LoadInstalledAsync(cancel);
             }
             catch (OperationCanceledException)
@@ -403,10 +473,19 @@ namespace IndoorNavigation.Core.Session
                 throw new InvalidOperationException("This building needs a newer version of the app.");
             }
 
-            if (PackageVersions.IsNewer(manifest.PackageVersion, repository.InstalledVersion(summary.Id)))
+            downloadManifest = manifest;
+            string installed = repository.InstalledVersion(summary.Id);
+            if (PackageVersions.IsNewer(manifest.PackageVersion, installed))
             {
-                Log("download", "start " + summary.Id + " " + manifest.PackageVersion);
+                Log("download", "start " + summary.Id + " " + manifest.PackageVersion + (installed == null ? "" : " (the phone has " + installed + ")"));
+                Downloading = true;
+                DownloadStage = DownloadStage.Downloading;
+                NotifyChanged();
                 await repository.InstallAsync(manifest, new DirectProgress(OnDownloadProgress), cancel);
+            }
+            else
+            {
+                Log("download", "up to date: " + summary.Id + " " + installed + " is on the phone");
             }
         }
 
@@ -527,7 +606,7 @@ namespace IndoorNavigation.Core.Session
             {
                 // E2 and F: the floor change, or the end of a real loss (not a flicker), gets a toast.
                 Announce(afterFloorChange ? NoticeKind.FloorReached : NoticeKind.PositionFound,
-                    afterFloorChange ? "Now on floor " + pose.Floor.ToString(CultureInfo.InvariantCulture) : "Position found · guidance resumes");
+                    afterFloorChange ? "You're on floor " + pose.Floor.ToString(CultureInfo.InvariantCulture) : "Position found");
             }
 
             // The route starts where the user was just found (build 20: a fix in the preview left the
@@ -1000,7 +1079,7 @@ namespace IndoorNavigation.Core.Session
             string where = PositionState == PositionState.Found ? Pose.ToString() : "position unknown";
             Log("report", string.Format(CultureInfo.InvariantCulture, "{0} | place {1} | screen {2} | {3} | {4}",
                 category ?? "other", placeId ?? "-", Screen, where, (text ?? "").Replace('\n', ' ').Trim()));
-            Announce(NoticeKind.ReportSaved, "Report saved · thank you");
+            Announce(NoticeKind.ReportSaved, "Report saved");
             NotifyChanged();
         }
 
@@ -1107,6 +1186,7 @@ namespace IndoorNavigation.Core.Session
             View.SetHold(!View.HoldView);
             if (!View.HoldView) View.SetPose(tilt.Pose);
             Log("view", View.HoldView ? "held" : "automatic");
+            Announce(NoticeKind.ViewHold, View.HoldView ? "View held" : "View released");
             NotifyChanged();
         }
 
@@ -1322,13 +1402,36 @@ namespace IndoorNavigation.Core.Session
             string name = Destination?.Name;
             if (Fire(SessionTrigger.FoundIt))
             {
-                if (name != null) Announce(NoticeKind.FoundIt, "Route ended at " + name); // G: Found it, toast
+                if (name != null) Announce(NoticeKind.FoundIt, "Route finished"); // G: Found it, toast
                 ClearRoute();
             }
         }
 
+        /// <summary>B4: with new directions, "Turn around" shows at once if the way now lies behind the user.</summary>
+        private void AfterReroute()
+        {
+            facingAwayAfterReroute = true;
+            UpdateFacing(Pose, true);
+        }
+
+        private void UpdateFacing(PlanPose pose, bool atOnce)
+        {
+            if (State != SessionState.Navigating || Route == null || AwaitingFloorChange || PositionState != PositionState.Found)
+            {
+                facing.Reset();
+                facingAwayAfterReroute = false;
+                return;
+            }
+
+            if (facing.Update(FacingCheck.DegreesOff(Route, NextNodeIndex, pose, Venue?.PlanOf(pose.Floor), Tuning), clock.UtcNow, atOnce))
+                Log("route", facing.IsAway ? "facing away from the route" : "facing the route again");
+            if (!facing.IsAway) facingAwayAfterReroute = false;
+        }
+
         private void ClearRoute()
         {
+            facing.Reset();
+            facingAwayAfterReroute = false;
             Route = null;
             Destination = null;
             Answer = null;
@@ -1347,6 +1450,7 @@ namespace IndoorNavigation.Core.Session
             {
                 AdvanceAlongRoute(pose);
                 WatchOffRoute(pose);
+                UpdateFacing(pose, false);
             }
             else if (State == SessionState.Previewing && Destination != null && PositionState == PositionState.Found && plannedFrom.HasValue
                 && plannedFrom.Value.DistanceTo(pose.Floor, pose.X, pose.Z) > Tuning.ReplanMetres)
@@ -1427,7 +1531,8 @@ namespace IndoorNavigation.Core.Session
             if (offRoute.Update(IsOffRoute(pose), clock.UtcNow, Tuning.RerouteSeconds))
             {
                 Replan(string.Format(CultureInfo.InvariantCulture, "off the route for {0:F0} s", Tuning.RerouteSeconds));
-                Announce(NoticeKind.Rerouted, "New directions from here"); // B4
+                Announce(NoticeKind.Rerouted, "Route updated"); // B4
+                AfterReroute();
             }
         }
 
@@ -1552,7 +1657,8 @@ namespace IndoorNavigation.Core.Session
                 && PositionState == PositionState.Found && offRoute.Elapsed(now, Tuning.RerouteSeconds))
             {
                 Replan(string.Format(CultureInfo.InvariantCulture, "off the route for {0:F0} s", Tuning.RerouteSeconds));
-                Announce(NoticeKind.Rerouted, "New directions from here"); // B4
+                Announce(NoticeKind.Rerouted, "Route updated"); // B4
+                AfterReroute();
                 NotifyChanged();
             }
 

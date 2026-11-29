@@ -23,33 +23,99 @@ namespace IndoorNavigation.UI
             session.Changed += Refresh;
         }
 
-        private Label toast;
+        /// <summary>The gap between the toast and the sheet under it.</summary>
+        private const float ToastGap = 12f;
+
+        /// <summary>
+        /// Where the toast sits on a screen without a bottom sheet (the camera view): this share of the
+        /// screen's height above its bottom, clear of the minimap and the buttons in the bottom corners.
+        /// </summary>
+        private const float ToastHeightWithoutSheet = 0.3f;
+
+        private VisualElement toastLayer;
+        private VisualElement toast;
+        private NavigationIcon toastIcon;
+        private Label toastText;
         private SessionNotice? toastShown;
 
         /// <summary>
-        /// The toast (blueprint B4, E2, F, G, H): a short line at the top of whichever screen is showing,
-        /// for <see cref="SessionNotice.ShowSeconds"/>, asking nothing. It sits above the screens so a
-        /// screen change does not cut it short.
+        /// The toast (blueprint glossary: "Short message above the sheet for 3 s. Never blocks and never
+        /// needs a tap."): a dark pill with an icon, just above the bottom sheet of whichever screen is
+        /// showing, so it never covers the instruction card at the top. It sits over the screens, so a
+        /// screen change does not cut it short, and it takes no touches.
         /// </summary>
         public void AttachToast(VisualElement app)
         {
-            toast = new Label { name = "toast", pickingMode = PickingMode.Ignore };
+            toastLayer = new VisualElement { name = "toast-layer", pickingMode = PickingMode.Ignore };
+            toastLayer.AddToClassList("toast-layer");
+            toast = new VisualElement { name = "toast", pickingMode = PickingMode.Ignore };
             toast.AddToClassList("toast");
-            app.Add(toast);
-            ScreenPresenter.SetVisible(toast, false);
+            toastIcon = new NavigationIcon("check", NavigationIcon.White) { pickingMode = PickingMode.Ignore };
+            toastIcon.AddToClassList("toast-icon");
+            toastText = new Label { pickingMode = PickingMode.Ignore };
+            toastText.AddToClassList("toast-text");
+            toast.Add(toastIcon);
+            toast.Add(toastText);
+            toastLayer.Add(toast);
+            app.Add(toastLayer);
+            ScreenPresenter.SetVisible(toastLayer, false);
         }
 
         private void RenderToast()
         {
-            if (toast == null) return;
+            if (toastLayer == null) return;
             bool show = session.NoticeShowing;
-            ScreenPresenter.SetVisible(toast, show);
-            if (!show || Equals(toastShown, session.Notice)) return;
+            ScreenPresenter.SetVisible(toastLayer, show);
+            if (!show) return;
+            // Placed after the screen has laid out, and again whenever the toast shows over a new screen.
+            toastLayer.schedule.Execute(PlaceToast);
+            if (Equals(toastShown, session.Notice)) return;
             toastShown = session.Notice;
-            toast.text = session.Notice.Value.Text;
-            toast.BringToFront();
+            toastText.text = session.Notice.Value.Text;
+            toastIcon.Kind = ToastIcon(session.Notice.Value.Kind);
+            toastLayer.BringToFront();
             // Hide it on time even when nothing else changes in the session.
-            toast.schedule.Execute(RenderToast).StartingIn((long)(SessionNotice.ShowSeconds * 1000) + 50);
+            toastLayer.schedule.Execute(RenderToast).StartingIn((long)(SessionNotice.ShowSeconds * 1000) + 50);
+        }
+
+        /// <summary>Just above the lowest visible sheet of the current screen (not a centred dialog).</summary>
+        private void PlaceToast()
+        {
+            VisualElement app = toastLayer.parent;
+            if (app == null || current == null) return;
+            float top = float.NaN, lowest = float.NegativeInfinity;
+            current.Root.Query(className: "sheet").ForEach(sheet =>
+            {
+                if (sheet.ClassListContains("dialog-sheet") || !Shown(sheet)) return;
+                Rect bounds = sheet.worldBound;
+                if (bounds.yMax <= lowest) return;
+                lowest = bounds.yMax;
+                top = bounds.yMin;
+            });
+
+            Rect area = app.worldBound;
+            float bottom = float.IsNaN(top) ? area.height * ToastHeightWithoutSheet : area.yMax - top + ToastGap;
+            toastLayer.style.bottom = Mathf.Clamp(bottom, ToastGap, area.height * 0.8f);
+        }
+
+        private static bool Shown(VisualElement element)
+        {
+            for (VisualElement e = element; e != null; e = e.parent)
+                if (e.resolvedStyle.display == DisplayStyle.None) return false;
+            return true;
+        }
+
+        /// <summary>The icon beside each kind of message, as in the blueprint's toasts.</summary>
+        private static string ToastIcon(NoticeKind kind)
+        {
+            switch (kind)
+            {
+                case NoticeKind.Rerouted: return "reroute";
+                case NoticeKind.FloorReached: return "floors";
+                case NoticeKind.PositionSet: return "pin";
+                case NoticeKind.ViewHold: return "hold";
+                default: return "check";
+            }
         }
 
         public void Add(string screenCode, ScreenPresenter presenter)
@@ -78,6 +144,7 @@ namespace IndoorNavigation.UI
                 if (current != null) ScreenPresenter.SetVisible(current.Root, false);
                 ScreenPresenter.SetVisible(next.Root, true);
                 current = next;
+                current.Shown();
             }
 
             current.Render();

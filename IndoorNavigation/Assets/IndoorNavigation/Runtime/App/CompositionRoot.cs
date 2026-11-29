@@ -109,7 +109,7 @@ namespace IndoorNavigation.App
             // A real port that is not built yet stops the app at once, with a clear message.
             if (config.venueData == PortVersion.Real) throw NotBuiltYet("venue data", "week 4");
             var placeholderDirectory = new PlaceholderVenueDirectory(packageFolder);
-            var placeholderRepository = new PlaceholderVenueRepository(packageFolder);
+            var placeholderRepository = new PlaceholderVenueRepository(packageFolder, Path.Combine(Application.persistentDataPath, "installed-venues.txt"));
 
             // Real ports that read the phone's sensors use their placeholder in the Editor, so the
             // Editor keys keep working. The session log says when that happened.
@@ -127,7 +127,10 @@ namespace IndoorNavigation.App
                 realPosition = gameObject.AddComponent<WorldMapPositionSource>();
                 realPosition.Init(arSessionComponent, xrOrigin, arCamera, raycastManager, planeManager, mapStore, AreaById, PackageAreas);
                 recorder = gameObject.AddComponent<AreaMapRecorder>();
-                recorder.Init(arSessionComponent, xrOrigin, raycastManager, planeManager, mapStore, realPosition, AreaById, PointCloudsForRecording(), AnchorsForRecording());
+                ARPointCloudManager pointClouds = PointCloudsForRecording();
+                recorder.Init(arSessionComponent, xrOrigin, raycastManager, planeManager, mapStore, realPosition, AreaById, pointClouds, AnchorsForRecording());
+                featurePoints = gameObject.AddComponent<FeaturePointFeed>();
+                featurePoints.Init(xrOrigin, pointClouds);
                 mapRecorder = recorder;
                 position = realPosition;
                 realPositionSource = realPosition;
@@ -191,9 +194,10 @@ namespace IndoorNavigation.App
             VisualElement root = document.rootVisualElement;
             var host = new ScreenHost(session);
             host.AttachToast(root.Q<VisualElement>("app"));
+            Func<IReadOnlyList<Vector2>> dots = featurePoints == null ? null : (Func<IReadOnlyList<Vector2>>)(() => featurePoints.Points);
             host.Add(ScreenCodes.ChooseBuilding, new BuildingSearchPresenter(ScreenElement(root, "V1"), session));
             host.Add(ScreenCodes.GettingData, new DownloadingPresenter(ScreenElement(root, "V3"), session));
-            host.Add(ScreenCodes.Locate, new LocatePresenter(ScreenElement(root, "1"), session));
+            host.Add(ScreenCodes.Locate, new LocatePresenter(ScreenElement(root, "1"), session, dots));
             host.Add(ScreenCodes.MarkDoor, new MarkDoorPresenter(ScreenElement(root, "1b"), session));
             host.Add(ScreenCodes.SetOnMap, new SetOnMapPresenter(ScreenElement(root, "1c"), session));
             host.Add(ScreenCodes.Ask, new AskPresenter(ScreenElement(root, "2"), session));
@@ -204,7 +208,7 @@ namespace IndoorNavigation.App
             host.Add(ScreenCodes.Map2D, mapPresenter);
             host.Add(ScreenCodes.OtherFloor, mapPresenter);
             PinLookup pin = overlay == null ? null : (PinLookup)overlay.TryGetPinViewport;
-            host.Add(ScreenCodes.ArGuidance, new NavigateArPresenter(ScreenElement(root, "A"), session, pin));
+            host.Add(ScreenCodes.ArGuidance, new NavigateArPresenter(ScreenElement(root, "A"), session, pin, dots));
             host.Add(ScreenCodes.Arrived, new ArrivedPresenter(ScreenElement(root, "G"), session, path => LoadPhoto(packageFolder, path)));
 
             // D · the 3D miniature, drawn by its own camera into a texture (decision record 8).
@@ -257,6 +261,9 @@ namespace IndoorNavigation.App
         /// </summary>
         private AreaMapRecorder mapRecorder;
 
+        /// <summary>ARKit's feature points for screen 1's positioning guide (build 24); null in the Editor.</summary>
+        private FeaturePointFeed featurePoints;
+
         private void LateUpdate()
         {
             if (overlay == null || session == null) return;
@@ -265,6 +272,11 @@ namespace IndoorNavigation.App
             // Build 22: ARKit looks for walls only while the route is followed, and never while recording.
             bool recording = mapRecorder != null && (mapRecorder.IsRecording || mapRecorder.IsTesting);
             realPositionSource.WantsWalls = !recording && session.State == SessionState.Navigating;
+            // Build 24: the dots only while the room is being matched on screen 1, or the position is uncertain in AR (F2).
+            bool matching = session.Screen == ScreenCodes.Locate && !session.CameraDenied && session.TryingMap
+                && !session.ChoosingFloor && session.LocateHint != LocateHint.UseDoor;
+            bool uncertainInAr = session.Screen == ScreenCodes.ArGuidance && session.PositionState != PositionState.Found;
+            featurePoints?.Want(!recording && (matching || uncertainInAr), recording);
 
             if (mapRecorder != null && mapRecorder.IsRecording)
             {

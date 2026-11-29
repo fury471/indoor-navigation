@@ -82,9 +82,32 @@ Different from the blueprint on purpose:
 - 1c asks for two taps, not a dial to turn, because one thumb can tap a door it can see more surely than it can turn an arrow.
 - Reports stay on the phone, since there is no service to send them to.
 
+## Pass 4 (build 24, 29 November 2026)
+
+Build 23 (`final-005`) was tested on the iPhone. Fury asked for screen 1 as drawn, a fold for the other ways to find the position, a fix for the download state, and a check of the whole app against the blueprint. Decision record 19 gives the reasons and sources.
+
+| Blueprint | Build 23 | Build 24 |
+|---|---|---|
+| 1: corner marks, dots, building chip, "Finding where you are", progress bar, "Matching the room with the saved map", "Choose my position on the map" | Floor row, area chips, door option and a seconds counter, all at once | As drawn. The bar and line follow the search through the floor's maps (`LocateProgress`); the dots are ARKit's feature points (`FeaturePointFeed`); the other ways are folded under "More ways to find you", which remembers its state |
+| 1b: warning card, mapped-part note, Try again, Choose my position on the map | A changed title with door fixes | As drawn; Try again restarts the search and the wait |
+| 0b: a page of its own | Inside the sheet | A page of its own |
+| V1, V2, V3: on-phone status, parts list, "Download and continue" only when needed | Always "Download and continue" and "Downloading map data" | On-phone pills, button by state, V3 stages and parts list |
+| Toast: above the sheet, 3 s, with an icon | At the top for 4 s, over the instruction card | As drawn; the glossary's messages, plus "View held / released" |
+| B4: "Turn around · You left the route. Directions updated." | A toast only | The card says it when the new way lies behind the user (`FacingCheck`) |
+| 4d: numbered pins and cards; the chosen pair teal; swipe | Plain pins and one details card | As drawn; "Details and report" keeps 6b's report |
+| 1c: "Where are you?" card, sheet, Confirm position | Title, two buttons | The blueprint's layout; two taps kept |
+| H: radio rows, close button | Chips, Cancel | As drawn |
+| G: details as icon rows | Text lines | As drawn |
+| F2: corner marks around "Look around slowly" | Pill only | Marks and dots |
+
+Different from the blueprint on purpose:
+- The V3 parts list has no "Room maps for finding your position", because the world maps are recorded on the phone and are not in the package.
+- 1c's note says that the camera follows from the set position at once, which is what the app does.
+- "Report saved", not "Report sent", because reports stay on the phone.
+
 ## Next device check
 
-For build 23, use the checklist in `Docs/device-tests.md`. The list below is pass 2's.
+For build 24, use the checklist in `Docs/device-tests.md`. The list below is pass 2's.
 
 1. Choose IKDC, inspect coverage, locate as usual, and search for Toilet 1.
 2. Preview the route, inspect its text steps and start. Check the first-start tip and the Avoid stairs switch.

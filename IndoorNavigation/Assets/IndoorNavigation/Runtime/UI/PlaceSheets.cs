@@ -12,6 +12,8 @@ namespace IndoorNavigation.UI
     /// H · Report a problem (build 23): what kind of problem, a few words, Send. The report goes into
     /// the session log on this phone (<see cref="AppSession.Report"/>), which the study team reads; a
     /// toast confirms it. Opened from 6b (Report wrong information), G and the destination details.
+    /// Build 24, as the blueprint: "About: …", "What's wrong?", one choice from a list of radio rows,
+    /// and "Add a note (optional)" over the field.
     /// </summary>
     public sealed class ReportSheet
     {
@@ -40,19 +42,28 @@ namespace IndoorNavigation.UI
             var handle = new VisualElement();
             handle.AddToClassList("sheet-handle");
             sheet.Add(handle);
-            NavigationPanels.Text(sheet, "Report a problem", "sheet-title");
+            var header = new VisualElement();
+            header.AddToClassList("row");
+            header.AddToClassList("report-header");
+            NavigationPanels.Text(header, "Report a problem", "strong").AddToClassList("report-title");
+            var close = new Button(Close) { name = "report-close", tooltip = "Close" };
+            close.AddToClassList("back-button");
+            close.AddToClassList("report-close");
+            close.Add(new NavigationIcon("close", NavigationIcon.Ink));
+            header.Add(close);
+            sheet.Add(header);
             subtitle = NavigationPanels.Text(sheet, "", "small");
-            chips = new VisualElement();
-            chips.AddToClassList("report-chips");
-            sheet.Add(chips);
+            NavigationPanels.Text(sheet, "What's wrong?", "sheet-title").AddToClassList("report-question");
+            chips = ListRows.Card(sheet);
+            chips.name = "report-options";
+            NavigationPanels.Text(sheet, "Add a note (optional)", "strong").AddToClassList("report-note-label");
             text = new TextField { multiline = true, maxLength = 500 };
             text.AddToClassList("text-field");
             text.AddToClassList("report-field");
-            text.textEdition.placeholder = "Add a note, e.g. what was missing or blocked (optional)";
+            text.textEdition.placeholder = "For example, what was missing or blocked";
             sheet.Add(text);
             NavigationPanels.Text(sheet, "The building team reviews every report before anything on the map changes.", "small");
             send = NavigationPanels.Action(sheet, "Send report", Send, true);
-            NavigationPanels.Action(sheet, "Cancel", Close);
             overlay.Add(sheet);
             overlay.RegisterCallback<PointerDownEvent>(e => { if (e.target == overlay) Close(); });
             overlay.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Escape) Close(); });
@@ -76,7 +87,7 @@ namespace IndoorNavigation.UI
         {
             placeId = place?.Id;
             activeCategories = place != null ? PlaceCategories : GeneralCategories;
-            subtitle.text = place == null ? "What's wrong?" : "About: " + place.Name;
+            subtitle.text = place == null ? "About: the app and the route" : "About: " + place.Name;
             text.SetValueWithoutNotify("");
             Choose(preset ?? (place != null ? activeCategories[1] : null));
             IsOpen = true;
@@ -97,13 +108,25 @@ namespace IndoorNavigation.UI
         {
             category = chosen;
             chips.Clear();
-            foreach (string c in activeCategories)
+            for (int i = 0; i < activeCategories.Length; i++)
             {
-                string value = c;
-                var chip = new Button(() => Choose(value)) { text = value };
-                chip.AddToClassList("area-chip");
-                chip.EnableInClassList("area-chip--on", value == category);
-                chips.Add(chip);
+                string value = activeCategories[i];
+                bool on = value == category;
+                var row = new Button(() => Choose(value));
+                row.AddToClassList("list-row");
+                row.AddToClassList("radio-row");
+                if (i == 0) row.AddToClassList("list-row--first");
+                var radio = new VisualElement { pickingMode = PickingMode.Ignore };
+                radio.AddToClassList("radio");
+                radio.EnableInClassList("radio--on", on);
+                var dot = new VisualElement { pickingMode = PickingMode.Ignore };
+                dot.AddToClassList("radio-dot");
+                radio.Add(dot);
+                row.Add(radio);
+                var label = new Label(value) { pickingMode = PickingMode.Ignore };
+                label.AddToClassList("radio-text");
+                row.Add(label);
+                chips.Add(row);
             }
 
             send.SetEnabled(category != null);
@@ -119,10 +142,14 @@ namespace IndoorNavigation.UI
 
     /// <summary>
     /// 4d · Suggestions on the map and 6 · Choose a place on the map, with 6b · Place details
-    /// (build 23). The places of the current list are pins on the plan of one floor at a time; a tap
-    /// on a pin chooses it and the card below shows its details with Route here and Report wrong
-    /// information. The list stays the session's (<see cref="AppSession.Suggestions"/>), so the map
-    /// and the cards always show the same places. Back returns to the list.
+    /// (build 23). The places of the current list are pins on the plan of one floor at a time. The
+    /// list stays the session's (<see cref="AppSession.Suggestions"/>), so the map and the cards always
+    /// show the same places. Back returns to the list.
+    ///
+    /// 4d (build 24, blueprint p. 6 and the glossary's "Result pins and cards"): numbered pins match
+    /// numbered cards in a row to swipe; the chosen pair turns teal. A tap on a pin or a card chooses
+    /// it (a card on another floor shows that floor); a tap on the chosen card opens the route preview
+    /// (5), and Details opens 6b with Report wrong information. 6 (browsing): a tap on a pin shows 6b's card.
     /// </summary>
     public sealed class PlaceMap
     {
@@ -138,6 +165,11 @@ namespace IndoorNavigation.UI
         private Place selected;
         private int floorShown = int.MinValue;
         private string floorsKey;
+        private readonly ScrollView strip;
+        private readonly Button details;
+        private readonly List<Button> stripCards = new List<Button>();
+        private string stripKey;
+        private bool detailsOpen;
 
         public PlaceMap(VisualElement root, AppSession session, ReportSheet report)
         {
@@ -163,7 +195,17 @@ namespace IndoorNavigation.UI
             map.WholeFloor = true;
             map.EnableInteraction(session.SetViewInteraction);
             map.MarkerTapped += i => { if (i >= 0 && i < shownPlaces.Count) Select(shownPlaces[i]); };
-            map.Tapped += (x, z) => Select(null);
+            map.Tapped += (x, z) => { if (session.BrowsedCatalogue) Select(null); };
+            strip = new ScrollView(ScrollViewMode.Horizontal) { name = "place-strip" };
+            strip.AddToClassList("place-strip");
+            strip.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            strip.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+            strip.RegisterCallback<GeometryChangedEvent>(_ => SizeCards());
+            overlay.Add(strip);
+            details = new Button(() => { detailsOpen = !detailsOpen; Render(); }) { name = "place-details" };
+            details.AddToClassList("text-button");
+            details.AddToClassList("place-details");
+            overlay.Add(details);
             card = new VisualElement();
             card.AddToClassList("card");
             card.AddToClassList("place-card");
@@ -184,6 +226,8 @@ namespace IndoorNavigation.UI
                 selected = null;
                 floorShown = int.MinValue;
                 autoSelected = false;
+                detailsOpen = false;
+                stripKey = null;
                 return;
             }
 
@@ -210,7 +254,93 @@ namespace IndoorNavigation.UI
                 RenderMap();
             }
 
+            bool cards = !session.BrowsedCatalogue;
+            if (!cards || selected == null) detailsOpen = false;
+            ScreenPresenter.SetVisible(strip, cards && !detailsOpen);
+            ScreenPresenter.SetVisible(details, cards && selected != null);
+            details.text = detailsOpen ? "Back to the cards" : "Details and report";
+            ScreenPresenter.SetVisible(card, !cards || detailsOpen);
+            if (cards) RenderStrip();
             RenderCard();
+        }
+
+        /// <summary>
+        /// 4d's cards: one per place in the list's order, numbered as the pins. Rebuilt only when the
+        /// list or the choice changes; the chosen card is scrolled into view.
+        /// </summary>
+        private void RenderStrip()
+        {
+            var key = new System.Text.StringBuilder(selected?.Id ?? "");
+            foreach (Place p in places) key.Append('|').Append(p.Id);
+            if (key.ToString() == stripKey) return;
+            stripKey = key.ToString();
+
+            strip.Clear();
+            stripCards.Clear();
+            Button chosen = null;
+            for (int i = 0; i < places.Count; i++)
+            {
+                Place place = places[i];
+                bool on = place == selected;
+                var cardButton = new Button(() => { if (place == selected) session.PickPlace(place.Id); else Select(place); });
+                cardButton.AddToClassList("place-strip-card");
+                cardButton.EnableInClassList("place-strip-card--on", on);
+                var head = new VisualElement();
+                head.AddToClassList("row");
+                head.pickingMode = PickingMode.Ignore;
+                var number = new Label((i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)) { pickingMode = PickingMode.Ignore };
+                number.AddToClassList("place-strip-number");
+                head.Add(number);
+                var name = new Label(place.Name) { pickingMode = PickingMode.Ignore };
+                name.AddToClassList("strong");
+                name.AddToClassList("place-strip-name");
+                head.Add(name);
+                cardButton.Add(head);
+                var where = new Label(Wording.Where(session.Venue, place)) { pickingMode = PickingMode.Ignore };
+                where.AddToClassList("small");
+                cardButton.Add(where);
+                string reason = Reason(place);
+                if (!string.IsNullOrEmpty(reason))
+                {
+                    var why = new Label(reason) { pickingMode = PickingMode.Ignore };
+                    why.AddToClassList("small");
+                    why.AddToClassList("place-strip-why");
+                    cardButton.Add(why);
+                }
+
+                var next = new Label(on ? "Tap again for the route" : "Tap to show it on the map") { pickingMode = PickingMode.Ignore };
+                next.AddToClassList("place-strip-next");
+                cardButton.Add(next);
+                strip.Add(cardButton);
+                stripCards.Add(cardButton);
+                if (on) chosen = cardButton;
+            }
+
+            SizeCards();
+            if (chosen != null) strip.schedule.Execute(() => strip.ScrollTo(chosen)).StartingIn(30);
+        }
+
+        /// <summary>
+        /// Each card takes most of the strip's width, so the next card peeks in at the edge and shows
+        /// that the row swipes; a single card takes all of it.
+        /// </summary>
+        private void SizeCards()
+        {
+            float width = strip.layout.width;
+            if (float.IsNaN(width) || width <= 0) return;
+            float each = stripCards.Count > 1 ? width * StripCardShare : width;
+            foreach (Button c in stripCards) c.style.width = each;
+        }
+
+        /// <summary>The share of the strip one card takes when there are several (the rest shows the next card).</summary>
+        private const float StripCardShare = 0.84f;
+
+        /// <summary>Why the search suggested the place, from the session's list; else the place's own hint.</summary>
+        private string Reason(Place place)
+        {
+            foreach (Suggestion s in session.Suggestions)
+                if (s.PlaceId == place.Id && !string.IsNullOrWhiteSpace(s.Reason)) return s.Reason;
+            return place.Hint;
         }
 
         /// <summary>The user's floor when a place is there, else the lowest floor with a place.</summary>
@@ -262,7 +392,9 @@ namespace IndoorNavigation.UI
                 GraphNode node = session.PlaceNode(p);
                 if (node.Floor != floorShown) continue;
                 shownPlaces.Add(p);
-                markers.Add(new RouteView.Marker(node.X, node.Z, p == selected));
+                // 4d numbers the pins as the cards; 6 (browsing) keeps plain pins.
+                int number = session.BrowsedCatalogue ? 0 : places.IndexOf(p) + 1;
+                markers.Add(new RouteView.Marker(node.X, node.Z, p == selected, number));
             }
 
             map.Markers = markers;
@@ -295,8 +427,19 @@ namespace IndoorNavigation.UI
         private void Select(Place place)
         {
             selected = place;
-            RenderMap();
-            RenderCard();
+            if (place != null)
+            {
+                // A card for a place on another floor shows that floor.
+                GraphNode node = session.PlaceNode(place);
+                if (node != null && node.Floor != floorShown)
+                {
+                    floorShown = node.Floor;
+                    Render();
+                    return;
+                }
+            }
+
+            Render();
         }
     }
 }

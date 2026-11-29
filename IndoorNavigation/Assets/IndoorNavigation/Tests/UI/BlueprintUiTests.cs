@@ -99,6 +99,42 @@ namespace IndoorNavigation.Tests.UI
                 loading = session.DownloadAsync(session.Venues[0].Id);
                 while (!loading.IsCompleted) yield return null;
                 loading.GetAwaiter().GetResult();
+                VisualElement locate = Screen("1");
+                Assert.IsTrue(session.ChoosingFloor);
+                yield return Capture(root, target, size, "locate-floor");
+                Assert.IsFalse(Visible(locate.Q("more")), "Nothing to fold while the floor is asked.");
+                Click(locate.Q<Button>("set-on-map"));
+                Assert.AreEqual("1c", session.Screen);
+                session.CancelSetOnMap();
+                session.ChooseFloor(1);
+
+                // 1 · the blueprint's sheet; the other ways fold under one row, open or closed as left (build 24).
+                bool wasOpen = Visible(locate.Q("more-body"));
+                if (wasOpen) Click(locate.Q<Button>("more"));
+                Assert.IsTrue(Visible(locate.Q("progress")), "The bar shows while the maps are tried.");
+                Assert.IsFalse(Visible(locate.Q("more-body")));
+                yield return Capture(root, target, size, "locate");
+                Click(locate.Q<Button>("more"));
+                Assert.IsTrue(Visible(locate.Q("more-body")));
+                yield return Capture(root, target, size, "locate-more");
+                Click(locate.Q<Button>("more"));
+                Assert.IsFalse(Visible(locate.Q("more-body")));
+
+                // 1b · not recognised after the reminder time: a warning card and Try again.
+                for (int i = 0; i < 30; i++)
+                {
+                    clock.UtcNow = clock.UtcNow.AddSeconds(0.5);
+                    attitude.Report(80);
+                }
+                Assert.AreEqual(LocateHint.TakingLong, session.LocateHint);
+                Assert.IsTrue(Visible(locate.Q("warning-card")));
+                yield return Capture(root, target, size, "not-recognised");
+                Click(locate.Q<Button>("retry"));
+                Assert.AreEqual(LocateHint.RaisePhone, session.LocateHint);
+                Assert.IsFalse(Visible(locate.Q("warning-card")));
+                if (wasOpen) Click(locate.Q<Button>("more"));
+
+                session.ChangeFloor();
                 session.OpenSetOnMap();
                 Assert.AreEqual("1c", session.Screen);
                 yield return Capture(root, target, size, "set-on-map");
@@ -109,6 +145,23 @@ namespace IndoorNavigation.Tests.UI
                 Screen("2").Q<TextField>("request").value = realPlan ? "Toilet" : "printer";
                 Assert.Greater(Screen("2").Q("typed-places").childCount, 0);
                 yield return Capture(root, target, size, "typing");
+                var asking = session.AskAsync(realPlan ? "toilet" : "printer");
+                while (!asking.IsCompleted) yield return null;
+                asking.GetAwaiter().GetResult();
+                if (session.State == SessionState.ChoosingPlace && session.Suggestions.Count > 0)
+                {
+                    // 4d (build 24): numbered pins and cards; a tap on a card chooses it, a second opens 5.
+                    session.ShowPlacesOnMap();
+                    ScrollView strip = Screen("4").Q<ScrollView>("place-strip");
+                    Assert.IsTrue(Visible(strip));
+                    Assert.Greater(strip.contentContainer.childCount, 0, "A card per suggested place on the map.");
+                    yield return Capture(root, target, size, "suggestions-map");
+                    session.HidePlacesOnMap();
+                }
+
+                if (session.State == SessionState.Clarifying) session.CancelSearch();
+                else if (session.Screen != "2") session.EditSearch();
+                Assert.AreEqual("2", session.Screen);
                 session.ChoosePlaceOnMap();
                 Assert.AreEqual("4", session.Screen);
                 Assert.IsTrue(session.PlacesOnMap);

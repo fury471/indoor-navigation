@@ -27,6 +27,14 @@ namespace IndoorNavigation.UI
         /// <summary>Copies the session's current data onto the screen. Called after every change.</summary>
         public abstract void Render();
 
+        /// <summary>Called when the screen becomes the one shown, before its <see cref="Render"/> (build 24).</summary>
+        public void Shown() => OnShown();
+
+        /// <summary>Override to refresh what may have changed while the screen was hidden.</summary>
+        protected virtual void OnShown()
+        {
+        }
+
         public static void SetVisible(VisualElement element, bool visible) =>
             element.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
 

@@ -281,6 +281,21 @@ namespace IndoorNavigation.Adapters.AR
 
         public bool TryingMap => loadPending || waitingForRelocalisation;
 
+        /// <summary>Screen 1's progress (build 24): the map tried now, its place in the floor's order, and its time.</summary>
+        public LocateProgress Progress
+        {
+            get
+            {
+                if (!TryingMap) return LocateProgress.Idle;
+                int count = rotation?.Count ?? 1, index = rotation?.Index ?? 0, round = rotation?.Round ?? 0;
+                double dwell = rotation != null && rotation.Count > 1 ? rotation.DwellSeconds : 0;
+                if (loadPending) return new LocateProgress(LocateStage.LoadingMap, CurrentArea, index, count, round, 0, dwell);
+                double seconds = Time.realtimeSinceStartup - loadStartedAt;
+                LocateStage stage = observedRelocalising && trackingSince >= 0f ? LocateStage.Checking : LocateStage.Matching;
+                return new LocateProgress(stage, CurrentArea, index, count, round, seconds, dwell);
+            }
+        }
+
         public DoorInfo FixingDoor { get; private set; }
 
         public int CornersMarked { get; private set; }

@@ -1,37 +1,77 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- 1 · Finding your position (decision record 11). The camera shows through. First "Which floor
-         are you on?"; then the floor's world map is tried while a hint says how to hold the phone.
-         After a while a reminder offers another way; "Where are you?" (rooms and doors) opens only
-         when the person chooses it. Opened again during the visit by "Fix position" and after a
-         floor change. -->
+    <!-- 1 · Finding your position, 1b · Room not recognised and 0b · Camera access off (blueprint p. 3-4,
+         decision records 11, 13 and 19). The camera shows through. First "Which floor are you on?"; then
+         the floor's world maps are tried while the positioning guide frames the view, ARKit's feature
+         points show as dots, and the bar moves through the maps. The other ways (the floor, the area,
+         a door) are folded under "More ways to find you", open or closed as the person left them. The
+         same screen serves Fix position and the floor change, with Back. -->
     <Style src="../Tokens.uss" />
-    <ui:VisualElement class="screen screen--transparent">
-        <ui:Label name="building" class="chip locate-chip" />
-        <ui:VisualElement class="spacer" picking-mode="Ignore" />
+    <ui:VisualElement class="screen screen--transparent locate-screen">
+        <ui:VisualElement class="row building-row locate-chip-row" picking-mode="Ignore">
+            <ui:VisualElement name="building-chip" class="row chip chip--place locate-chip" picking-mode="Ignore">
+                <ui:VisualElement name="building-icon" class="chip-icon" picking-mode="Ignore" />
+                <ui:Label name="building" class="chip-text" picking-mode="Ignore" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="scan-area" class="scan-area" picking-mode="Ignore" />
         <ui:VisualElement class="sheet locate-sheet">
-            <ui:Label name="title" class="title" />
+            <ui:VisualElement name="warning-card" class="row warning locate-warning">
+                <ui:VisualElement name="warning-icon" class="icon-tile icon-tile--warning" />
+                <ui:VisualElement class="locate-warning-text">
+                    <ui:Label name="warning-title" class="strong" />
+                    <ui:Label name="warning-body" class="small" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:Label name="title" class="sheet-title locate-title" />
+            <ui:Label name="hint" class="body locate-hint" />
+            <ui:VisualElement name="progress" class="locate-progress">
+                <ui:VisualElement class="progress-track locate-track">
+                    <ui:VisualElement name="progress-fill" class="progress-fill" />
+                </ui:VisualElement>
+                <ui:Label name="status" class="small" />
+            </ui:VisualElement>
+            <ui:Label name="mapped-note" class="small info-note" />
             <ui:VisualElement name="floor-section" class="locate-doors">
                 <ui:Label text="Choose the floor you're on now." class="small locate-door-intro" />
                 <ui:ScrollView name="floor-list" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden" class="locate-door-list" />
             </ui:VisualElement>
-            <ui:VisualElement name="floor-row" class="row locate-floor-row">
-                <ui:Label name="floor-chosen" class="small locate-floor-chosen" />
-                <ui:VisualElement class="spacer" />
-                <ui:Button name="change-floor" text="Change floor" class="button button--small locate-change" />
-            </ui:VisualElement>
-            <ui:VisualElement name="area-section" class="locate-areas">
-                <ui:Label name="area-intro" class="small" />
-                <ui:VisualElement name="area-list" class="area-chips" />
-            </ui:VisualElement>
-            <ui:Label name="hint" class="body locate-hint" />
-            <ui:Label name="status" class="small" />
-            <ui:Button name="show-doors" text="Tell the app where I am" class="button" />
             <ui:VisualElement name="door-section" class="locate-doors">
                 <ui:Label name="door-intro" class="small locate-door-intro" />
                 <ui:ScrollView name="door-list" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden" class="locate-door-list" />
-                <ui:Button name="hide-doors" text="Keep trying to recognise the floor" class="button button--small" />
+                <ui:Button name="hide-doors" text="Keep trying to recognise the room" class="button button--small" />
             </ui:VisualElement>
+            <ui:Button name="retry" text="Try again" class="button button--primary" />
+            <ui:Button name="set-on-map" text="Choose my position on the map" class="button" />
+            <ui:Button name="more" class="more-toggle">
+                <ui:VisualElement class="more-copy" picking-mode="Ignore">
+                    <ui:Label text="More ways to find you" class="more-title" picking-mode="Ignore" />
+                    <ui:Label name="more-summary" class="small" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:VisualElement name="more-icon" class="more-icon" picking-mode="Ignore" />
+            </ui:Button>
+            <ui:ScrollView name="more-body" class="more-body" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden">
+                <ui:VisualElement name="floor-row" class="row locate-floor-row">
+                    <ui:Label name="floor-chosen" class="small locate-floor-chosen" />
+                    <ui:VisualElement class="spacer" />
+                    <ui:Button name="change-floor" text="Change floor" class="button button--small locate-change" />
+                </ui:VisualElement>
+                <ui:VisualElement name="area-section" class="locate-areas">
+                    <ui:Label name="area-intro" class="small" />
+                    <ui:VisualElement name="area-list" class="area-chips" />
+                </ui:VisualElement>
+                <ui:Button name="show-doors" text="Start at a door or room" class="button" />
+            </ui:ScrollView>
             <ui:Button name="close" text="Back" class="button" />
+        </ui:VisualElement>
+        <ui:VisualElement name="camera-off" class="camera-off">
+            <ui:VisualElement class="spacer" />
+            <ui:VisualElement name="camera-off-icon" class="icon-tile icon-tile--large" />
+            <ui:Label text="Camera access is off" class="sheet-title empty-title" />
+            <ui:Label text="The app needs the camera to find where you are in the building. You can turn it on in Settings." class="body empty-text" />
+            <ui:VisualElement class="spacer" />
+            <ui:Button name="open-settings" text="Open Settings" class="button button--primary" />
+            <ui:Button name="without-camera" text="Continue without camera" class="button" />
+            <ui:Label text="Without the camera, you set your position on the map. You can still search and see routes in 2D, but your dot won't move." class="small footnote camera-off-note" />
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

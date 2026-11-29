@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using IndoorNavigation.Core.Ports;
 using IndoorNavigation.Core.Routing;
@@ -309,6 +311,64 @@ namespace IndoorNavigation.Core.Tests
         }
 
         [Test]
+        public void ChoosingABuildingAlreadyOnThePhone_OnlyChecksAndOpens()
+        {
+            // Build 24 (Fury, 29 Nov): choosing the building again showed "Downloading" although it was on the phone.
+            repository = new FakeRepository(venue, installedVersion: SampleVenue.Version);
+            session = NewSession(null);
+            Run(session.StartAsync());
+            VenueSummary summary = session.Venues[0];
+            Assert.AreEqual(VenueOnPhone.UpToDate, session.OnPhone(summary));
+
+            Run(session.DownloadAsync(summary.Id));
+
+            Assert.AreEqual(SessionState.Locating, session.State);
+            Assert.AreEqual(0, repository.InstallCalls);
+            Assert.IsFalse(session.Downloading);
+            Assert.AreEqual(DownloadStage.Opening, session.DownloadStage);
+            Assert.IsTrue(session.DownloadPartsList.All(p => p.State == PartState.Done));
+            Assert.AreEqual(1, log.Count("download", "up to date"));
+        }
+
+        [Test]
+        public void AFirstDownload_IsShownAsADownload_AndTheBuildingIsThenOnThePhone()
+        {
+            Run(session.StartAsync());
+            VenueSummary summary = session.Venues[0];
+            Assert.AreEqual(VenueOnPhone.NotOnPhone, session.OnPhone(summary));
+
+            Run(session.DownloadAsync(summary.Id));
+
+            Assert.IsTrue(session.Downloading);
+            Assert.AreEqual(1, repository.InstallCalls);
+            Assert.AreEqual(VenueOnPhone.UpToDate, session.OnPhone(summary));
+            Assert.AreEqual(SampleVenue.Version, session.InstalledVersion(summary.Id));
+        }
+
+        [Test]
+        public void TheV3Parts_TickOffInTheManifestsByteOrder()
+        {
+            var manifest = new VenueManifest("v", "V", "1.0.0", "1.0.0", new[] { new FloorInfo(1, "Floor 1") }, new AreaInfo[0], null, new[]
+            {
+                new PackageFile("catalogue.json", 10, "a"), new PackageFile("graph.json", 10, "b"), new PackageFile("floor-1-plan.json", 80, "c"),
+            });
+
+            IReadOnlyList<DownloadPart> early = DownloadParts.Of(manifest, DownloadStage.Downloading, true, 0.15, false);
+            Assert.AreEqual(PartState.Done, early[0].State, "The manifest is in.");
+            Assert.AreEqual(PartState.Waiting, early[1].State, "The plans come after the places and routes.");
+            Assert.AreEqual(PartState.Working, early[2].State);
+            Assert.AreEqual(PartState.Waiting, early[3].State);
+
+            IReadOnlyList<DownloadPart> later = DownloadParts.Of(manifest, DownloadStage.Downloading, true, 0.5, false);
+            Assert.AreEqual(PartState.Working, later[1].State);
+            Assert.AreEqual(PartState.Done, later[2].State);
+
+            IReadOnlyList<DownloadPart> opening = DownloadParts.Of(manifest, DownloadStage.Opening, true, 1, false);
+            Assert.AreEqual(PartState.Working, opening[3].State, "Every file is checked while the package is opened.");
+            Assert.AreEqual(PartState.Working, DownloadParts.Of(null, DownloadStage.Checking, false, 0, false)[0].State);
+        }
+
+        [Test]
         public void ARequestThatIsNotAllowedNow_ChangesNothing_AndIsLogged()
         {
             Run(session.StartAsync());
@@ -527,6 +587,30 @@ namespace IndoorNavigation.Core.Tests
             clock.Advance(SessionNotice.ShowSeconds + 0.1);
             Assert.IsFalse(session.NoticeShowing, "Gone after a few seconds.");
             Assert.AreEqual(SessionState.Navigating, session.State, "Still navigating, on the new route.");
+        }
+
+        [Test]
+        public void NewDirections_BehindTheUser_SayTurnAround_UntilTheyTurn()
+        {
+            StartToPrinter();
+            // B4: walking east, away from the corridor, for 3 s; the new route leads back west.
+            position.MoveTo(new PlanPose(1, 20.0, 14.0, 90));
+            clock.Advance(3.1);
+            position.MoveTo(new PlanPose(1, 20.6, 14.0, 90));
+            Assert.AreEqual(1, log.Count("route", "off the route for 3 s"));
+            Assert.IsTrue(session.FacingAway, "The way now lies behind the user.");
+            Assert.IsTrue(session.FacingAwayAfterReroute, "\"You left the route. Directions updated.\"");
+
+            position.MoveTo(new PlanPose(1, 20.6, 14.0, 270));
+            Assert.IsFalse(session.FacingAway, "Turned round: the next step shows again.");
+            Assert.IsFalse(session.FacingAwayAfterReroute);
+
+            position.MoveTo(new PlanPose(1, 20.5, 14.0, 90));
+            Assert.IsFalse(session.FacingAway, "A glance back is not turning away.");
+            clock.Advance(1.1);
+            position.MoveTo(new PlanPose(1, 20.5, 14.0, 90));
+            Assert.IsTrue(session.FacingAway, "Facing away for a second: Turn around.");
+            Assert.IsFalse(session.FacingAwayAfterReroute, "Not new directions this time.");
         }
 
         [Test]

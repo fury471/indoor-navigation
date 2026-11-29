@@ -478,3 +478,61 @@ Why each change was made, with sources: decision record 18.
     1. With Camera ON in iOS Settings, Screen 1 opens floor selection / world-map locating normally (never `0b`).
     2. Toggle Camera OFF in iOS Settings and return to the app: Screen `0b` appears at once; tap **Continue without camera**, place your dot in 1 tap on `1c`, and verify navigation stays in 2D (`B`) even with the phone raised.
     3. Toggle Camera back ON in iOS Settings while on Screen 1: `0b` clears and world-map locating resumes.
+
+## Build 24 — screen 1 as the blueprint, folded options, kept download state, blueprint pass 4 (29 Nov 2026)
+
+Result of `final-005` (build 23 with Fury's own refinements, commit bdeed19), tested by Fury on 29 Nov:
+- After a download, going back to choose the building still offered "Download and continue". V3 showed "Downloading map data" even when nothing was downloaded.
+- Screen 1 listed every option at once, unlike the blueprint's short sheet with corner marks, dots and a progress bar.
+
+Why each change was made, with sources: decision record 19.
+
+- **Screen 1 (`1`, `1b`, `0b`).**
+  - Building chip "IKDC · floors 1–3".
+  - Corner marks with ARKit's feature points as dots.
+  - "Finding where you are" and one line of advice.
+  - A bar through the floor's saved maps, with "Matching the room with the saved map · <area> (i of n)".
+  - "Choose my position on the map".
+  - The floor, the area and the doors are folded under **More ways to find you**. The fold remembers whether it was left open.
+  - After the reminder time: the 1b card, the mapped-part note and **Try again**. Log line: `locate: try again on floor N[, <area> first]`.
+  - 0b is a page of its own.
+- **Download state.**
+  - Installed versions are kept in `installed-venues.txt` in the app's data folder.
+  - V1 and V2 show "On this phone" or "Update available". V2's button reads "Continue", "Update and continue" or "Download and continue".
+  - V3 shows its stage and the parts list. Log lines: `download: up to date: <id> <version> is on the phone`, or `download: start <id> <version> (the phone has <old version>)`.
+- **Toasts.** 3 s, as a pill with an icon just above the sheet, so the instruction card stays readable. "Route updated", "You're on floor N", "Position found", "Route finished", "View held" / "View released", "Report saved".
+- **B4.**
+  - The card says "Turn around · You left the route. Directions updated." when new directions lead behind you.
+  - It says "Turn around · The way to go is behind you" when you face away from the route for 1 s.
+  - Log lines: `route: facing away from the route`, `route: facing the route again`.
+- **4d.** Numbered pins and a row of numbered cards to swipe; the chosen pair is teal. A second tap on the chosen card opens the route preview. "Details and report" opens 6b.
+- **Package 1.6.3** (local, 29 Nov). Fury renamed one Fix-position door on the labels page: `inside-vrlab/d2` changes from "Door next to fire alarm in VR lab" to "Door next to extinguisher, VR lab". His note: the door is inside the VR lab.
+  - Only the manifest's door names change, so it is applied with `floor-plans\floors-2-3\tools\apply_door_names.py` (labels `labels-2026-11-29.json` against `labels-2026-11-28.json`).
+  - The tool refuses when any other label changed, since that needs the full build.
+  - The new version makes a phone with 1.6.2 show "Update available" (checklist item 1).
+- **1c** in the blueprint's layout, with **Confirm position**. **H** with radio rows. **G** with the place's details as icon rows. **F2** with the corner marks and dots.
+- Tests:
+  - 410 core EditMode tests pass offline (Mono + Roslyn), 15 more than build 23's 395:
+    - the download parts and on-phone state;
+    - Try again;
+    - area names;
+    - the progress fraction;
+    - `FacingCheck`;
+    - "Turn around" after a reroute.
+  - Core, UI, Adapters and App compile together offline against Unity 6000.3.24f1's libraries with `UNITY_IOS`.
+  - `BlueprintUiTests` is updated in Unity only. It now renders `locate-floor`, `locate`, `locate-more`, `not-recognised` and `suggestions-map`, and checks the fold and Try again.
+- Build: pending (`final-006`).
+- On the phone, check:
+  1. With 1.6.2 on the phone, the building list says "Update available"; update to 1.6.3, and Fix position lists "Door next to extinguisher, VR lab". Go back to the building list: it says "On this phone". Open it: V2 shows the version and **Continue**. V3 says "Checking for updates", then "Opening the building on this phone", and does not download again.
+  2. Quit the app and start it again: still "On this phone".
+  3. Screen 1:
+     - The chip and the corner marks show, with white dots where the camera sees detail. There are few dots on a blank wall.
+     - The bar moves, and the line names the map being tried when the floor has several.
+  4. Tap **More ways to find you**: floor, area chips and the door option. Close it, then restart the app: it stays closed. Open it, then restart: it stays open.
+  5. Wait for 1b: the warning card and **Try again**. Tap it: the advice and the bar start again.
+  6. Walk off the route until it is planned again, facing away from the new way: the card says "Turn around · You left the route. Directions updated." Turn round: the next step shows. The toast "Route updated" sits above the sheet, not over the card.
+  7. Hold the view with the lock: "View held"; release: "View released".
+  8. Search "toilet", tap **Show on map**: numbered pins and cards; swipe, tap a card, then tap it again for the route.
+  9. Report a problem from G: radio rows; the toast "Report saved".
+  10. In AR, cover the camera until the position is uncertain: the corner marks and dots frame "Look around slowly".
+

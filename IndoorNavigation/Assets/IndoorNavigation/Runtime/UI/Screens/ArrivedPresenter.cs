@@ -2,6 +2,7 @@ using System;
 using IndoorNavigation.Core.Session;
 using UnityEngine;
 using IndoorNavigation.Core.Ports;
+using IndoorNavigation.Core.Venue;
 using UnityEngine.UIElements;
 
 namespace IndoorNavigation.UI.Screens
@@ -13,9 +14,9 @@ namespace IndoorNavigation.UI.Screens
     public sealed class ArrivedPresenter : ScreenPresenter
     {
         private readonly Label place;
-        private readonly Label where;
-        private readonly Label hint;
+        private readonly VisualElement details;
         private readonly Label checkedOn;
+        private string detailsShown;
         private readonly RouteView map = new RouteView();
         private readonly Func<string, Texture2D> loadPhoto;
         private readonly VisualElement photo;
@@ -28,8 +29,7 @@ namespace IndoorNavigation.UI.Screens
         {
             loadPhoto = photoLoader;
             place = Find<Label>("place");
-            where = Find<Label>("where");
-            hint = Find<Label>("hint");
+            details = Find<VisualElement>("details");
             checkedOn = Find<Label>("checked");
             mapHolder = Find<VisualElement>("map");
             mapHolder.Insert(0, map);
@@ -54,20 +54,45 @@ namespace IndoorNavigation.UI.Screens
             }
 
             place.text = Session.Destination.Name;
-            where.text = Wording.Where(Session.Venue, Session.Destination);
-            string detail = Session.Destination.Hint ?? Session.Destination.Description ?? "";
-            if (Session.Destination.Hint != null && !string.IsNullOrEmpty(Session.Destination.Description))
-            {
-                detail = Session.Destination.Hint + " · " + Session.Destination.Description;
-            }
-
-            hint.text = detail;
-            checkedOn.text = Session.Destination.LastChecked == null ? "" : "Checked " + Session.Destination.LastChecked;
-            SetVisible(hint, detail.Length > 0);
+            RenderDetails(Session.Destination);
+            checkedOn.text = Session.Destination.LastChecked == null ? "" : "Record checked " + Session.Destination.LastChecked;
             SetVisible(checkedOn, Session.Destination.LastChecked != null);
             ShowPhoto(Session.Destination.Photo);
             map.Show(Session.Venue, Session.Route, Session.Venue.FloorOf(Session.Destination),
                 Session.PositionState == PositionState.Found ? Session.Pose : Session.LastKnownPose, Session.NextNodeIndex);
+        }
+
+        /// <summary>
+        /// The place's details as the blueprint's icon rows (build 24): where it is, the hint for finding
+        /// it there, and the description. Rebuilt only when the destination changes.
+        /// </summary>
+        private void RenderDetails(Place destination)
+        {
+            string key = destination.Id + "|" + destination.Hint + "|" + destination.Description;
+            if (key == detailsShown) return;
+            detailsShown = key;
+            details.Clear();
+            int rows = 0;
+            void Row(string icon, string text)
+            {
+                if (string.IsNullOrWhiteSpace(text)) return;
+                var row = new VisualElement { pickingMode = PickingMode.Ignore };
+                row.AddToClassList("list-row");
+                row.AddToClassList("detail-row");
+                if (rows++ == 0) row.AddToClassList("list-row--first");
+                var mark = new NavigationIcon(icon, icon == "pin" ? NavigationIcon.Warning : NavigationIcon.Accent);
+                mark.AddToClassList("detail-icon");
+                row.Add(mark);
+                var label = new Label(text.Trim()) { pickingMode = PickingMode.Ignore };
+                label.AddToClassList("detail-text");
+                row.Add(label);
+                details.Add(row);
+            }
+
+            Row("pin", Wording.Where(Session.Venue, destination));
+            Row("list", destination.Hint);
+            Row("info", destination.Description);
+            SetVisible(details, rows > 0);
         }
 
         /// <summary>The place's photo in place of the map when the package has one; the map otherwise.</summary>

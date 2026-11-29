@@ -75,6 +75,13 @@ namespace IndoorNavigation.UI
                 case "check":
                     Path(p, 4, 12, 10, 18, 21, 6);
                     break;
+                case "close":
+                    Path(p, 6, 6, 18, 18); Path(p, 18, 6, 6, 18);
+                    break;
+                case "reroute": // B4's "Route updated": a circular arrow
+                    Path(p, 18.1f, 15.5f, 15.5f, 18.1f, 12.0f, 19.0f, 8.5f, 18.1f, 5.9f, 15.5f, 5.0f, 12.0f, 5.9f, 8.5f, 8.5f, 5.9f, 12.0f, 5.0f, 15.5f, 5.9f);
+                    Path(p, 10.9f, 6.7f, 15.5f, 5.9f, 13.9f, 1.5f);
+                    break;
                 case "search":
                     Circle(p, 10.5f, 10.5f, 6.5f);
                     Path(p, 15.5f, 15.5f, 21, 21);
@@ -129,6 +136,37 @@ namespace IndoorNavigation.UI
                 case "stairs-down":
                     Path(p, 3, 20, 8, 20, 8, 15, 13, 15, 13, 10, 18, 10, 18, 5, 21, 5);
                     Path(p, 10, 5, 4, 11); Path(p, 4, 7, 4, 11, 8, 11);
+                    break;
+                // Build 24: V3, 0b and screen 1.
+                case "camera":
+                    Path(p, 3, 8, 7, 8, 9, 5, 15, 5, 17, 8, 21, 8, 21, 19, 3, 19, 3, 8);
+                    Circle(p, 12, 13, 3.5f);
+                    break;
+                case "camera-off":
+                    Path(p, 3, 8, 7, 8, 9, 5, 15, 5, 17, 8, 21, 8, 21, 19, 3, 19, 3, 8);
+                    Circle(p, 12, 13, 3.5f);
+                    Path(p, 3, 3, 21, 21);
+                    break;
+                case "info":
+                    Circle(p, 12, 12, 9f);
+                    Path(p, 12, 11, 12, 17);
+                    Circle(p, 12, 7.6f, 0.5f);
+                    break;
+                case "no-signal":
+                    Path(p, 3, 9, 7, 6.2f, 12, 5, 17, 6.2f, 21, 9);
+                    Path(p, 6.5f, 12.5f, 9.2f, 10.8f, 12, 10.2f, 14.8f, 10.8f, 17.5f, 12.5f);
+                    Circle(p, 12, 17, 1f);
+                    Path(p, 4, 3, 20, 21);
+                    break;
+                case "pin":
+                    Path(p, 12, 21, 6.5f, 14, 5, 10, 5.6f, 6.8f, 8, 4, 12, 3, 16, 4, 18.4f, 6.8f, 19, 10, 17.5f, 14, 12, 21);
+                    Circle(p, 12, 10, 2.5f);
+                    break;
+                case "expand":
+                    Path(p, 6, 9, 12, 15, 18, 9);
+                    break;
+                case "collapse":
+                    Path(p, 6, 15, 12, 9, 18, 15);
                     break;
                 case "straight":
                     Path(p, 12, 21, 12, 4);

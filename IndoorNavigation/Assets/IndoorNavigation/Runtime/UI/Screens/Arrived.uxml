@@ -1,4 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <!-- G · Arrived, with photo (blueprint p. 10): "You've arrived" on top, the photo or the map, the
+         place's details as icon rows in one card, Found it and Report a problem. -->
     <Style src="../Tokens.uss" />
     <ui:VisualElement class="screen route-screen">
         <ui:VisualElement class="instruction-card">
@@ -13,8 +15,7 @@
         </ui:VisualElement>
         <ui:VisualElement class="sheet route-sheet">
             <ui:VisualElement class="sheet-handle" />
-            <ui:Label name="where" class="sheet-title" />
-            <ui:Label name="hint" class="body" />
+            <ui:VisualElement name="details" class="list-card arrived-details" />
             <ui:Label name="checked" class="small sheet-copy" />
             <ui:Button name="found-it" text="Found it" class="button button--primary" />
         </ui:VisualElement>

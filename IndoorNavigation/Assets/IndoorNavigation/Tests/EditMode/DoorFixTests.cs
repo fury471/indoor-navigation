@@ -463,6 +463,51 @@ namespace IndoorNavigation.Core.Tests
         }
 
         [Test]
+        public void Screen1b_TryAgain_RestartsTheSearch_AndTheWait()
+        {
+            Hold(80, 12);
+            Assert.AreEqual(LocateHint.TakingLong, session.LocateHint);
+            int before = position.StartLocatingCalls;
+
+            session.RetryLocating();
+            Assert.AreEqual(before + 1, position.StartLocatingCalls, "The floor's maps are tried again from the start.");
+            Assert.AreEqual(1, position.LocatingFloor);
+            Assert.AreEqual(LocateHint.RaisePhone, session.LocateHint, "The guide starts over.");
+            Assert.AreEqual(1, log.Count("locate", "try again on floor 1"));
+
+            Hold(80, 2);
+            Assert.AreEqual(LocateHint.LookAround, session.LocateHint, "The reminder comes back only after another full wait.");
+        }
+
+        [Test]
+        public void Screen1b_TryAgain_KeepsTheChosenAreaFirst()
+        {
+            session.HintArea("area-1");
+            session.RetryLocating();
+            Assert.AreEqual("area-1", position.LocatingArea);
+            Assert.AreEqual(1, log.Count("locate", "try again on floor 1, area-1 first"));
+        }
+
+        [Test]
+        public void Screen1b_TryAgain_DoesNothingWhileTheFloorIsAsked()
+        {
+            session.ChangeFloor();
+            int before = position.StartLocatingCalls;
+            session.RetryLocating();
+            Assert.AreEqual(before, position.StartLocatingCalls);
+            Assert.IsTrue(session.ChoosingFloor);
+        }
+
+        [Test]
+        public void AreaNames_DropTheFloor_AndStartWithACapital()
+        {
+            Assert.AreEqual("VR lab corridor", session.AreaName("area-1"));
+            Assert.AreEqual("Lab 2 corridor", session.AreaName("area-2"));
+            Assert.AreEqual("Unknown-area", session.AreaName("unknown-area"), "An area the package lacks shows its id.");
+            Assert.IsNull(session.AreaName(null));
+        }
+
+        [Test]
         public void TheFloorCanBeChanged_BeforeThePositionIsFound()
         {
             session.ChangeFloor();

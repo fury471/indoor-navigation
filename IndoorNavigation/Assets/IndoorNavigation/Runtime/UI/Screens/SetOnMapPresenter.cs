@@ -10,13 +10,17 @@ namespace IndoorNavigation.UI.Screens
     /// <summary>
     /// 1c · Set your position on the map (build 23). Two taps: where the user stands, then a spot ahead
     /// of them (a door, the corridor), which turns the arrow; with the phone held upright that way,
-    /// "I'm here" fixes the position (<see cref="AppSession.SetPositionOnMap"/>). A tap after both
-    /// starts again from the new spot. Two taps are easier to get right than dragging a dial with one
-    /// thumb, and the second tap names something the user can see.
+    /// "Confirm position" fixes the position (<see cref="AppSession.SetPositionOnMap"/>). A tap after
+    /// both starts again from the new spot. Two taps are easier to get right than dragging a dial with
+    /// one thumb, and the second tap names something the user can see. The blueprint's layout (build
+    /// 24): "Where are you?" in a card on top with the next step, the map, and a sheet with what happens
+    /// next and the buttons. Different on purpose from the blueprint's centred pin, which sets no
+    /// direction: with the camera, tracking carries on from the set position at once (decision record 18).
     /// </summary>
     public sealed class SetOnMapPresenter : ScreenPresenter
     {
         private readonly Label step;
+        private readonly Label note;
         private readonly VisualElement floors;
         private readonly Label message;
         private readonly Button confirm;
@@ -30,6 +34,8 @@ namespace IndoorNavigation.UI.Screens
         public SetOnMapPresenter(VisualElement root, AppSession session) : base(root, session)
         {
             step = Find<Label>("step");
+            note = Find<Label>("note");
+            Find<VisualElement>("set-icon").Add(new NavigationIcon("pin", NavigationIcon.Accent));
             floors = Find<VisualElement>("floors");
             message = Find<Label>("message");
             confirm = Find<Button>("confirm");
@@ -58,11 +64,13 @@ namespace IndoorNavigation.UI.Screens
 
             wasOpen = open;
             bool noCamera = Session.CameraDenied;
-            step.text = here == null ? "Tap where you are standing on the map."
-                : noCamera && heading == null ? "Without the camera, your dot stays here until you set it again. Tap I'm here, or tap ahead to point your direction."
-                : noCamera ? "Without the camera, your dot stays here until you set it again. Tap I'm here to confirm."
-                : heading == null ? "Now tap a spot ahead of you, such as a door or the corridor."
-                : "Hold the phone upright, pointing the way the arrow shows, then tap I'm here.";
+            step.text = here == null ? "Tap the spot where you are standing."
+                : heading == null && !noCamera ? "Now tap a spot ahead of you, such as a door or the corridor."
+                : heading == null ? "Tap Confirm position, or tap ahead to show your direction."
+                : "Hold the phone upright, pointing the way the arrow shows.";
+            note.text = noCamera
+                ? "Without the camera, your dot stays here until you set it again."
+                : "From here the camera follows you. Move the phone slowly at first.";
             message.text = Session.FixMessage ?? "";
             SetVisible(message, message.text.Length > 0 && (heading != null || noCamera));
             confirm.SetEnabled(here != null && (heading != null || noCamera));

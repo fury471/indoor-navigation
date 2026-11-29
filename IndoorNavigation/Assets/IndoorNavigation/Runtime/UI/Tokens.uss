@@ -1313,7 +1313,10 @@ Button.list-row:active { background-color: var(--accent-soft); }
 .map-status { white-space: nowrap; }
 
 /* Build 23 · toast (B4, E2, F, G, H): one line at the top, above every screen, asking nothing. */
-.toast { position: absolute; top: 56px; left: 24px; right: 24px; padding: 12px 16px; border-radius: 16px; background-color: rgba(20, 23, 31, 0.92); color: #FFFFFF; font-size: 15px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; white-space: normal; -unity-text-align: middle-center; }
+.toast-layer { position: absolute; left: 16px; right: 16px; bottom: 140px; align-items: center; }
+.toast { flex-direction: row; align-items: center; max-width: 100%; padding: 9px 16px 9px 12px; border-radius: 20px; background-color: rgba(20, 23, 31, 0.92); }
+.toast-icon { flex-shrink: 0; margin-right: 6px; }
+.toast-text { flex-shrink: 1; margin: 0; padding: 0; color: #FFFFFF; font-size: 14px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; white-space: normal; -unity-text-align: middle-left; }
 
 /* Build 23 · places on the map (4d, 6, 6b) and setting the position by hand (1c). */
 .place-map { position: absolute; left: 0; top: 0; right: 0; bottom: 0; padding: 60px 16px 34px 16px; background-color: var(--ground); }
@@ -1326,9 +1329,97 @@ Button.list-row:active { background-color: var(--accent-soft); }
 .place-card { flex-shrink: 0; }
 .place-card > .button { margin: 8px 0 0 0; }
 .place-card > .text-button { margin: 4px 0 0 0; align-self: center; }
-.report-chips { flex-direction: row; flex-wrap: wrap; margin: 0 0 8px 0; }
+.report-question { margin: 10px 0 10px 0; }
+.report-note-label { margin: 4px 0 6px 0; }
+.radio-row { min-height: 48px; }
+.radio { flex-shrink: 0; width: 22px; height: 22px; margin: 0 12px 0 0; border-radius: 11px; border-width: 2px; border-color: #868C95; align-items: center; justify-content: center; }
+.radio--on { border-color: var(--accent); }
+.radio-dot { width: 10px; height: 10px; border-radius: 5px; background-color: var(--accent); display: none; }
+.radio--on > .radio-dot { display: flex; }
+.radio-text { flex-shrink: 1; margin: 0; padding: 0; font-size: 15px; color: var(--text); white-space: normal; }
 .report-field { min-height: 96px; white-space: normal; }
 .report-field > .unity-text-field__input { -unity-text-align: upper-left; white-space: normal; }
 .welcome { position: absolute; left: 0; top: 0; right: 0; bottom: 0; padding: 60px 20px 34px 20px; background-color: var(--surface); }
 .welcome > .title { font-size: 30px; margin: 0 0 8px 0; }
 .photo { flex-grow: 1; min-height: 180px; border-radius: 20px; margin: 0 16px 12px 16px; -unity-background-scale-mode: scale-and-crop; }
+
+/* Build 24 · V3 stage, parts list and camera notice; V3b (blueprint p. 3). */
+.part-row--waiting .list-title { color: var(--muted); }
+.camera-note { align-items: flex-start; margin: 0 4px 12px 4px; flex-shrink: 0; }
+.camera-note > .small { flex-shrink: 1; flex-grow: 1; margin: 0; }
+.camera-note-icon { margin: 0 8px 0 0; flex-shrink: 0; }
+.v3b { align-items: center; margin: 48px 0 0 0; flex-shrink: 0; }
+.icon-tile--large-warm { width: 60px; height: 60px; margin: 0 0 16px 0; border-radius: 18px; background-color: var(--warning-bg); }
+.v3b-tip { align-self: stretch; align-items: center; margin: 16px 0 0 0; }
+.v3b-tip > .small { flex-shrink: 1; flex-grow: 1; margin: 0 0 0 10px; }
+.venue-on-phone { flex-direction: row; flex-wrap: wrap; }
+.venue-on-phone > .pill { margin: 4px 6px 0 0; }
+
+/* 1 · Finding your position (build 24, blueprint p. 3): the chip on top, the positioning guide over
+   the camera in the middle, a compact sheet at the bottom with the other ways folded away. */
+.locate-screen { flex-direction: column; }
+.locate-chip-row { flex-shrink: 0; margin-bottom: 0; }
+.chip-icon { flex-shrink: 0; width: 24px; height: 24px; margin: -4px 4px -4px -2px; }
+.scan-area { flex-grow: 1; flex-shrink: 1; min-height: 120px; }
+.locate-sheet { flex-shrink: 1; min-height: 0; margin: 0 -16px -34px -16px; padding: 18px 20px 40px 20px; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.locate-sheet > * { flex-shrink: 0; }
+.locate-sheet > .more-body { flex-shrink: 1; min-height: 0; }
+.locate-title { margin: 0 0 4px 0; }
+.locate-progress { margin: 2px 0 8px 0; }
+.locate-track { margin: 8px 0 6px 0; }
+.locate-track > .progress-fill { transition-property: width; transition-duration: 0.4s; }
+.locate-warning { align-items: flex-start; padding: 12px; margin-bottom: 10px; }
+.locate-warning-text { flex-shrink: 1; flex-grow: 1; }
+.locate-warning-text > .small { margin-top: 2px; white-space: normal; }
+.info-note { margin: 0 0 12px 0; padding: 10px 12px; border-radius: 14px; background-color: var(--ground); white-space: normal; }
+
+/* "More ways to find you": one row that folds the floor, the area and the doors (build 24). */
+.more-toggle { flex-direction: row; align-items: center; min-height: 48px; margin: 10px 0 0 0; padding: 8px 2px 0 2px; border-width: 0; border-top-width: 1px; border-color: var(--border); border-radius: 0; background-color: rgba(0, 0, 0, 0); }
+.more-toggle:active { background-color: var(--accent-soft); }
+.more-copy { flex-grow: 1; flex-shrink: 1; }
+.more-title { font-size: 15px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; color: var(--text); margin: 0; padding: 0; }
+.more-copy > .small { margin: 2px 0 0 0; padding: 0; white-space: normal; }
+.more-icon { flex-shrink: 0; width: 24px; height: 24px; margin-left: 10px; }
+.more-body { max-height: 260px; margin-top: 4px; }
+.more-body .locate-floor-row { margin: 4px 0 4px 0; }
+
+/* 0b · Camera access off: a white page of its own over the camera. */
+.camera-off { position: absolute; left: 0; top: 0; right: 0; bottom: 0; padding: 60px 16px 34px 16px; background-color: var(--ground); align-items: center; }
+.camera-off > Button { align-self: stretch; }
+.camera-off-note { -unity-text-align: middle-center; margin-top: 8px; }
+
+/* 4d · numbered pins and cards (build 24, blueprint p. 6): the chosen pair turns teal. */
+.map-pin-number { margin: 0; padding: 0; color: #FFFFFF; font-size: 13px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; -unity-text-align: middle-center; }
+.place-strip { flex-shrink: 0; margin: 8px -16px 0 -16px; }
+.place-strip > .unity-scroll-view__content-viewport > .unity-scroll-view__content-container { flex-direction: row; padding: 0 16px; }
+.place-strip-card { flex-shrink: 0; flex-direction: column; align-items: stretch; min-height: 44px; margin: 0 10px 0 0; padding: 14px; border-radius: 20px; border-width: 1.5px; border-color: var(--border); background-color: var(--surface); white-space: normal; -unity-text-align: upper-left; }
+.place-strip-card--on { border-color: var(--accent); border-width: 2px; }
+.place-strip-card > * { white-space: normal; }
+.place-strip-number { flex-shrink: 0; width: 26px; height: 26px; margin: 0 10px 0 0; padding: 0; border-radius: 13px; background-color: #14171F; color: #FFFFFF; font-size: 13px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; -unity-text-align: middle-center; }
+.place-strip-card--on .place-strip-number { background-color: var(--accent); }
+.place-strip-name { flex-shrink: 1; margin: 0; }
+.place-strip-card > .small { margin: 6px 0 0 0; }
+.place-strip-why { color: var(--text); }
+.place-strip-next { margin: 8px 0 0 0; font-size: 13px; color: var(--muted); }
+.place-strip-card--on > .place-strip-next { color: var(--accent); -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; }
+.place-details { align-self: center; margin: 4px 0 0 0; }
+
+/* 1c · Set your position on the map (build 24 layout, blueprint p. 4). */
+.set-header { flex-shrink: 0; align-items: flex-start; margin: 0 0 8px 0; }
+.set-back { flex-shrink: 0; margin: 0 8px 0 0; }
+.set-card { flex-grow: 1; flex-shrink: 1; align-items: center; margin: 0; padding: 12px; }
+.set-copy { flex-grow: 1; flex-shrink: 1; }
+.set-copy > Label { white-space: normal; margin: 0; }
+.set-copy > .small { margin-top: 2px; }
+.set-screen > .map { flex-grow: 1; flex-shrink: 1; min-height: 160px; }
+.set-sheet { flex-shrink: 0; margin: 10px -16px -34px -16px; padding: 14px 16px 34px 16px; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.set-sheet > Label { white-space: normal; margin: 0 0 6px 0; }
+.report-header { align-items: center; margin: 0 0 2px 0; }
+.report-title { flex-grow: 1; flex-shrink: 1; margin: 0; }
+.report-close { flex-shrink: 0; width: 44px; height: 44px; border-radius: 22px; margin: 0; }
+
+/* G · the place's details as icon rows (build 24, blueprint p. 10). */
+.arrived-details { margin: 0 0 8px 0; }
+.detail-row { min-height: 48px; align-items: flex-start; padding: 12px 14px; }
+.detail-icon { flex-shrink: 0; margin: -2px 10px 0 -2px; }
+.detail-text { flex-shrink: 1; flex-grow: 1; margin: 0; padding: 0; font-size: 14px; color: var(--text); white-space: normal; }

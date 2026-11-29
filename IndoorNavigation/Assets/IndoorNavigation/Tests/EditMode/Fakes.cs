@@ -127,6 +127,8 @@ namespace IndoorNavigation.Core.Tests
 
         // Door fix: the first mark takes the left corner, the second fixes the position at the door.
         public bool TryingMap { get; set; } = true;
+
+        public LocateProgress Progress { get; set; } = new LocateProgress(LocateStage.Matching, "zone", 0, 1, 0, 0, 0);
         public List<DoorInfo> DoorsToOffer { get; } = new List<DoorInfo>();
         public IReadOnlyList<DoorInfo> Doors => DoorsToOffer;
         public DoorInfo FixingDoor { get; private set; }

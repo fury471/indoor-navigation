@@ -19,9 +19,21 @@ namespace IndoorNavigation.Adapters.Placeholders
         private const int MillisecondsPerStep = 120;
 
         private readonly string packageFolder;
+        private readonly string stateFile;
         private readonly Dictionary<string, string> installed = new Dictionary<string, string>();
 
-        public PlaceholderVenueRepository(string packageFolder) => this.packageFolder = packageFolder;
+        /// <summary>
+        /// <paramref name="stateFile"/> keeps which version each building was "installed" at, so a later
+        /// start, or choosing the building again, finds it on the phone and does not pretend to download
+        /// it again (build 24). Null keeps it for this run only.
+        /// </summary>
+        public PlaceholderVenueRepository(string packageFolder, string stateFile = null)
+        {
+            this.packageFolder = packageFolder;
+            this.stateFile = stateFile;
+            ReadState();
+        }
+
         private bool failNextInstall;
 
         /// <summary>
@@ -38,6 +50,7 @@ namespace IndoorNavigation.Adapters.Placeholders
                 if (value)
                 {
                     installed.Clear();
+                    WriteState();
                 }
             }
         }
@@ -59,6 +72,44 @@ namespace IndoorNavigation.Adapters.Placeholders
             }
 
             installed[manifest.VenueId] = manifest.PackageVersion;
+            WriteState();
+        }
+
+        /// <summary>One "venue=version" line per building.</summary>
+        private void ReadState()
+        {
+            if (stateFile == null || !File.Exists(stateFile)) return;
+            try
+            {
+                foreach (string line in File.ReadAllLines(stateFile))
+                {
+                    int eq = line.IndexOf('=');
+                    if (eq > 0 && eq < line.Length - 1) installed[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
+                }
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                installed.Clear(); // unreadable: behave as on a first start
+            }
+        }
+
+        private void WriteState()
+        {
+            if (stateFile == null) return;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(stateFile));
+                var lines = new List<string>();
+                foreach (KeyValuePair<string, string> pair in installed) lines.Add(pair.Key + "=" + pair.Value);
+                string temporary = stateFile + ".tmp";
+                File.WriteAllLines(temporary, lines);
+                if (File.Exists(stateFile)) File.Delete(stateFile);
+                File.Move(temporary, stateFile);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                // Not kept: the next start downloads again, which is only slower.
+            }
         }
 
         public async Task<VenuePackage> LoadAsync(string venueId, CancellationToken cancel)

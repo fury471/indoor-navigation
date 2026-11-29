@@ -22,6 +22,7 @@ namespace IndoorNavigation.UI.Screens
         private readonly Label coverage;
         private readonly VisualElement downloadCard;
         private readonly Button downloadButton;
+        private readonly Label wifiNote;
         private IReadOnlyList<VenueSummary> renderedVenues;
         private VenueSummary selected;
 
@@ -43,6 +44,7 @@ namespace IndoorNavigation.UI.Screens
             coverage = Find<Label>("coverage");
             downloadCard = Find<VisualElement>("download-card");
             downloadButton = Find<Button>("download");
+            wifiNote = Find<Label>("wifi-note");
 
             query.RegisterValueChangedCallback(_ => Rebuild());
             Find<Button>("show-all").clicked += () => query.value = "";
@@ -102,6 +104,13 @@ namespace IndoorNavigation.UI.Screens
             }
         }
 
+        /// <summary>Back on V1 after a download, Cancel or Change building: the rows show what is on the phone now.</summary>
+        protected override void OnShown()
+        {
+            Rebuild();
+            if (selected != null) ShowDetails(selected);
+        }
+
         private void Back()
         {
             selected = null;
@@ -118,7 +127,13 @@ namespace IndoorNavigation.UI.Screens
             {
                 if (venue.Name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0) continue;
                 Button row = ListRows.Row(card, ListRows.Tile("building"), venue.Name, venue.Coverage, () => ShowDetails(venue));
-                ListRows.Pill(ListRows.Copy(row), StatusText(venue.Status), PillClass(venue.Status));
+                // Build 24: a building already on the phone says so, so choosing it again is not mistaken for a new download.
+                var pills = new VisualElement { pickingMode = PickingMode.Ignore };
+                pills.AddToClassList("venue-on-phone");
+                ListRows.Copy(row).Add(pills);
+                ListRows.Pill(pills, StatusText(venue.Status), PillClass(venue.Status));
+                VenueOnPhone onPhone = Session.OnPhone(venue);
+                if (onPhone != VenueOnPhone.NotOnPhone) ListRows.Pill(pills, onPhone == VenueOnPhone.UpToDate ? "On this phone" : "Update available");
             }
 
             // V1b: nothing matches. The list, its heading and the footnote give way to the explanation.
@@ -142,6 +157,19 @@ namespace IndoorNavigation.UI.Screens
                 .AddToClassList("list-row--plain");
             if (!string.IsNullOrEmpty(venue.LatestVersion))
                 ListRows.Info(downloadCard, null, "Version", null, ListRows.Value(venue.LatestVersion)).AddToClassList("list-row--plain");
+
+            // Build 24: what is on the phone decides the button. Nothing is downloaded twice: an up-to-date
+            // building only gets a quick update check on V3, then opens.
+            VenueOnPhone onPhone = Session.OnPhone(venue);
+            string installed = Session.InstalledVersion(venue.Id);
+            if (installed != null)
+                ListRows.Info(downloadCard, null, "On this phone", null, ListRows.Value(installed)).AddToClassList("list-row--plain");
+            downloadButton.text = onPhone == VenueOnPhone.UpToDate ? "Continue"
+                : onPhone == VenueOnPhone.UpdateAvailable ? "Update and continue"
+                : "Download and continue";
+            wifiNote.text = onPhone == VenueOnPhone.UpToDate
+                ? "Already on this phone. The app checks for an update, then opens it."
+                : "Use Wi-Fi if you can. The map stays on this phone, so later visits start faster.";
             downloadButton.SetEnabled(venue.Status == VenueStatus.Available);
             SetVisible(searchView, false);
             SetVisible(detailsView, true);

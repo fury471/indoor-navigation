@@ -47,6 +47,7 @@ namespace IndoorNavigation.UI
         private static readonly Color You = new Color32(0x25, 0x63, 0xEB, 0xFF);
         private static readonly Color Destination = new Color32(0xD9, 0x48, 0x0F, 0xFF);
         private static readonly Color Muted = new Color32(0x5B, 0x62, 0x70, 0xFF);
+        private static readonly Color Ink = new Color32(0x14, 0x17, 0x1F, 0xFF);
         private static readonly Color Glass = new Color32(0x9F, 0xC5, 0xE8, 0xFF);
         private static readonly float[] ConeRadii = { ConeRadius, ConeRadius * 0.72f, ConeRadius * 0.45f };
         private static readonly float[] ConeAlphas = { 0.10f, 0.12f, 0.16f };
@@ -113,16 +114,20 @@ namespace IndoorNavigation.UI
         /// <summary>A place shown on the map for choosing (screens 4d, 6).</summary>
         public readonly struct Marker
         {
-            public Marker(double x, double z, bool selected)
+            public Marker(double x, double z, bool selected, int number = 0)
             {
                 X = x;
                 Z = z;
                 Selected = selected;
+                Number = number;
             }
 
             public double X { get; }
             public double Z { get; }
             public bool Selected { get; }
+
+            /// <summary>4d: the number of the matching card (1, 2, ...), drawn in the pin; 0 for a plain pin.</summary>
+            public int Number { get; }
         }
 
         /// <summary>Pins to draw on this floor (4d, 6); empty for none.</summary>
@@ -142,6 +147,10 @@ namespace IndoorNavigation.UI
 
         private const float TapSlopPixels = 10f;
         private const float MarkerHitPixels = 26f;
+
+        /// <summary>4d's numbered pins: the disc's radius and its centre's height above the place, in pixels.</summary>
+        private const float NumberPinRadius = 12f;
+        private const float NumberPinLift = 18f;
         private float moved;
 
         private VenuePackage venue;
@@ -438,7 +447,16 @@ namespace IndoorNavigation.UI
                     Marker m = Markers[i];
                     if (m.Selected != (pass == 1)) continue;
                     Vector2 tip = map.ToScreen(m.X, m.Z);
-                    if (m.Selected) Pin(painter, tip);
+                    if (m.Number > 0)
+                    {
+                        // 4d (build 24): a numbered disc on a short stem; the chosen one teal, as its card.
+                        Color fill = m.Selected ? Accent : Ink;
+                        painter.strokeColor = fill;
+                        painter.lineWidth = 2.5f;
+                        Line(painter, tip + new Vector2(0, -NumberPinLift + NumberPinRadius), tip);
+                        Dot(painter, tip + new Vector2(0, -NumberPinLift), NumberPinRadius, fill, 2f);
+                    }
+                    else if (m.Selected) Pin(painter, tip);
                     else
                     {
                         painter.strokeColor = Muted;
@@ -990,6 +1008,41 @@ namespace IndoorNavigation.UI
                 item.Root.style.top = box.y;
                 item.Root.style.display = DisplayStyle.Flex;
             }
+
+            PlaceMarkerNumbers();
+        }
+
+        private readonly List<Label> markerNumbers = new List<Label>();
+
+        /// <summary>The numbers in 4d's pins, as labels over the drawing; they follow pan and zoom with the room names.</summary>
+        private void PlaceMarkerNumbers()
+        {
+            bool ok = TryMapping(out ScreenTransform map);
+            int used = 0;
+            for (int i = 0; ok && i < Markers.Count; i++)
+            {
+                if (Markers[i].Number <= 0) continue;
+                if (used == markerNumbers.Count)
+                {
+                    var label = new Label { pickingMode = PickingMode.Ignore };
+                    label.AddToClassList("map-pin-number");
+                    label.style.position = Position.Absolute;
+                    label.style.width = NumberPinRadius * 2;
+                    label.style.height = NumberPinRadius * 2;
+                    markerNumbers.Add(label);
+                    Add(label);
+                }
+
+                Label number = markerNumbers[used++];
+                Vector2 centre = map.ToScreen(Markers[i].X, Markers[i].Z) + new Vector2(0, -NumberPinLift);
+                number.text = Markers[i].Number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                number.style.left = centre.x - NumberPinRadius;
+                number.style.top = centre.y - NumberPinRadius;
+                number.style.display = DisplayStyle.Flex;
+                number.BringToFront();
+            }
+
+            for (int i = used; i < markerNumbers.Count; i++) markerNumbers[i].style.display = DisplayStyle.None;
         }
 
         private static PlanBounds Bounds(List<(double X, double Z)> points)

@@ -34,8 +34,16 @@ namespace IndoorNavigation.Adapters.Placeholders
             CurrentArea = areaId ?? "";
             FixingDoor = null;
             TryingMap = true;
+            tryingSince = UnityEngine.Time.realtimeSinceStartup;
             SetState(PositionState.Searching);
         }
+
+        private float tryingSince;
+
+        /// <summary>One pretend map, matched for as long as it is tried (the developer panel finds the position).</summary>
+        public LocateProgress Progress => TryingMap
+            ? new LocateProgress(LocateStage.Matching, CurrentArea, 0, 1, 0, UnityEngine.Time.realtimeSinceStartup - tryingSince, 0)
+            : LocateProgress.Idle;
 
         public void StartLocatingOnFloor(int floor) => StartLocating("floor " + floor);
 

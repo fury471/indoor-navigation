@@ -1,146 +1,233 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using IndoorNavigation.Core.Ports;
 using IndoorNavigation.Core.Positioning;
 using IndoorNavigation.Core.Session;
 using IndoorNavigation.Core.Venue;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace IndoorNavigation.UI.Screens
 {
     /// <summary>
-    /// 1 · Finding your position (decision record 11). The person first says which floor they are on;
-    /// that floor's world map is then tried, and the screen leaves by itself when it is recognised.
-    /// Meanwhile a hint says how to hold the phone, and after about ten seconds with the phone raised
-    /// it reminds the person that they can tell the app where they are instead. Nothing switches by
-    /// itself: "Tell the app where I am" opens the rooms people start in and the corridor doors only
-    /// when tapped, and "Keep trying" goes back. Choosing a room or door opens 1b. The same screen
-    /// serves "Fix position" and the floor change, with a Back button.
+    /// 1 · Finding your position, 1b · Room not recognised and 0b · Camera access off (blueprint p. 3-4,
+    /// decision records 11, 13 and 19).
+    ///
+    /// The person first says which floor they are on; that floor's world maps are then tried, and the
+    /// screen leaves by itself when one is recognised. Meanwhile, as in the blueprint, the sheet holds one
+    /// line of advice, a bar that moves through the floor's maps (<see cref="LocateProgress"/>) with what
+    /// is matched now, and "Choose my position on the map". The positioning guide frames the camera view,
+    /// with ARKit's feature points as dots (<see cref="ScanGuide"/>).
+    ///
+    /// The other ways (change the floor, name the area, start at a door or room) are folded under "More
+    /// ways to find you". The fold opens and closes with one tap, its summary says what is chosen, and it
+    /// stays as the person left it, also on the next start, so it never jumps open by itself (build 24,
+    /// Fury's request). After the reminder time the sheet becomes 1b: a warning card, "Try again" and the
+    /// map. The same screen serves "Fix position" and the floor change, with Back.
     /// </summary>
     public sealed class LocatePresenter : ScreenPresenter
     {
+        private const string MoreOpenKey = "indoor-navigation.locate-more-open";
+
         private readonly Label building;
+        private readonly VisualElement buildingChip;
+        private readonly ScanGuide scan = new ScanGuide();
+        private readonly VisualElement warningCard;
+        private readonly Label warningTitle;
+        private readonly Label warningBody;
         private readonly Label title;
+        private readonly Label hint;
+        private readonly VisualElement progress;
+        private readonly VisualElement progressFill;
+        private readonly Label status;
+        private readonly Label mappedNote;
         private readonly VisualElement floorSection;
         private readonly ScrollView floorList;
-        private readonly VisualElement floorRow;
-        private readonly Label floorChosen;
-        private readonly Button changeFloor;
-        private readonly Label hint;
-        private readonly Label status;
-        private readonly Button showDoors;
         private readonly VisualElement doorSection;
         private readonly Label doorIntro;
         private readonly ScrollView doorList;
         private readonly Button hideDoors;
-        private readonly Button close;
+        private readonly Button retry;
+        private readonly Button setOnMap;
+        private readonly Button more;
+        private readonly Label moreSummary;
+        private readonly NavigationIcon moreIcon;
+        private readonly VisualElement moreBody;
+        private readonly VisualElement floorRow;
+        private readonly Label floorChosen;
         private readonly VisualElement areaSection;
         private readonly Label areaIntro;
         private readonly VisualElement areaList;
+        private readonly Button showDoors;
+        private readonly Button close;
+        private readonly VisualElement cameraOff;
+        private readonly VisualElement sheet;
         private string areasShown;
         private string doorsShown;
         private string floorsShown;
-        private readonly Button setOnMap;
-        private readonly Button openSettings;
-        private readonly Label cameraNote;
+        private bool moreOpen;
 
-        public LocatePresenter(VisualElement root, AppSession session) : base(root, session)
+        public LocatePresenter(VisualElement root, AppSession session, Func<IReadOnlyList<Vector2>> featurePoints = null) : base(root, session)
         {
             building = Find<Label>("building");
+            buildingChip = Find<VisualElement>("building-chip");
+            Find<VisualElement>("building-icon").Add(new NavigationIcon("building", NavigationIcon.Accent));
+            Find<VisualElement>("scan-area").Add(scan);
+            scan.Points = featurePoints;
+            warningCard = Find<VisualElement>("warning-card");
+            Find<VisualElement>("warning-icon").Add(new NavigationIcon("warning", NavigationIcon.Warning));
+            warningTitle = Find<Label>("warning-title");
+            warningBody = Find<Label>("warning-body");
             title = Find<Label>("title");
+            hint = Find<Label>("hint");
+            progress = Find<VisualElement>("progress");
+            progressFill = Find<VisualElement>("progress-fill");
+            status = Find<Label>("status");
+            mappedNote = Find<Label>("mapped-note");
             floorSection = Find<VisualElement>("floor-section");
             floorList = Find<ScrollView>("floor-list");
-            floorRow = Find<VisualElement>("floor-row");
-            floorChosen = Find<Label>("floor-chosen");
-            changeFloor = Find<Button>("change-floor");
-            hint = Find<Label>("hint");
-            status = Find<Label>("status");
-            showDoors = Find<Button>("show-doors");
             doorSection = Find<VisualElement>("door-section");
             doorIntro = Find<Label>("door-intro");
             doorList = Find<ScrollView>("door-list");
             hideDoors = Find<Button>("hide-doors");
-            close = Find<Button>("close");
+            retry = Find<Button>("retry");
+            setOnMap = Find<Button>("set-on-map");
+            more = Find<Button>("more");
+            moreSummary = Find<Label>("more-summary");
+            moreIcon = new NavigationIcon("expand", NavigationIcon.Muted);
+            Find<VisualElement>("more-icon").Add(moreIcon);
+            moreBody = Find<VisualElement>("more-body");
+            floorRow = Find<VisualElement>("floor-row");
+            floorChosen = Find<Label>("floor-chosen");
             areaSection = Find<VisualElement>("area-section");
             areaIntro = Find<Label>("area-intro");
             areaList = Find<VisualElement>("area-list");
+            showDoors = Find<Button>("show-doors");
+            close = Find<Button>("close");
+            cameraOff = Find<VisualElement>("camera-off");
+            Find<VisualElement>("camera-off-icon").Add(new NavigationIcon("camera-off", NavigationIcon.Ink));
+            sheet = Root.Q(className: "locate-sheet");
+            moreOpen = PlayerPrefs.GetInt(MoreOpenKey, 0) == 1;
 
-            // 1c and 0b (build 23): open Settings when camera is off, and offer setting position on the map below the door list.
-            openSettings = new Button(() => UnityEngine.Application.OpenURL("app-settings:")) { name = "open-settings", text = "Open Settings" };
-            openSettings.AddToClassList("button");
-            openSettings.AddToClassList("button--primary");
-            showDoors.parent.Insert(showDoors.parent.IndexOf(showDoors), openSettings);
-
-            setOnMap = new Button(Session.OpenSetOnMap) { name = "set-on-map", text = "Choose my position on the map" };
-            setOnMap.AddToClassList("button");
-            close.parent.Insert(close.parent.IndexOf(close), setOnMap);
-
-            cameraNote = new Label("Without the camera, you set your position on the map. You can still search and see routes in 2D, but your dot won't move.");
-            cameraNote.AddToClassList("small");
-            cameraNote.AddToClassList("footnote");
-            close.parent.Insert(close.parent.IndexOf(close), cameraNote);
-
-            changeFloor.clicked += Session.ChangeFloor;
+            Find<Button>("change-floor").clicked += Session.ChangeFloor;
             showDoors.clicked += Session.ShowDoors;
             hideDoors.clicked += Session.HideDoors;
+            retry.clicked += Session.RetryLocating;
+            setOnMap.clicked += Session.OpenSetOnMap;
             close.clicked += Session.CloseLocate;
+            more.clicked += ToggleMore;
+            Find<Button>("open-settings").clicked += () => Application.OpenURL("app-settings:");
+            Find<Button>("without-camera").clicked += Session.OpenSetOnMap;
         }
 
         public override void Render()
         {
-            building.text = Session.Venue?.Name ?? "";
-            string floor = Session.UserFloor.ToString(CultureInfo.InvariantCulture);
+            building.text = BuildingText();
+            SetVisible(buildingChip, building.text.Length > 0);
             SetVisible(close, Session.Relocating);
 
-            SetVisible(openSettings, false);
-            SetVisible(cameraNote, false);
-            if (Session.CameraDenied)
+            // 0b · Camera access off: a page of its own; the map and the doors both need the camera.
+            bool cameraDenied = Session.CameraDenied;
+            SetVisible(cameraOff, cameraDenied);
+            SetVisible(sheet, !cameraDenied);
+            if (cameraDenied)
             {
-                // 0b · Camera access off: the map and the doors both need the camera.
-                title.text = "Camera access is off";
-                hint.text = "The app needs the camera to find where you are in the building. You can turn it on in Settings.";
-                SetVisible(hint, true);
-                foreach (VisualElement part in new VisualElement[] { floorSection, floorRow, status, showDoors, doorSection, areaSection }) SetVisible(part, false);
-                SetVisible(openSettings, true);
-                SetVisible(setOnMap, true);
-                SetVisible(cameraNote, true);
-                setOnMap.text = "Continue without camera";
+                scan.Active = false;
+                SetVisible(scan, false);
                 return;
             }
 
-            if (Session.ChoosingFloor)
-            {
-                SetVisible(setOnMap, false);
-                title.text = "Which floor are you on?";
-                SetVisible(floorSection, true);
-                foreach (VisualElement part in new VisualElement[] { floorRow, hint, status, showDoors, doorSection, areaSection }) SetVisible(part, false);
-                RenderFloors();
-                return;
-            }
+            SetVisible(scan, true);
+            bool choosingFloor = Session.ChoosingFloor;
+            bool doors = !choosingFloor && Session.LocateHint == LocateHint.UseDoor;
+            bool reminder = !choosingFloor && Session.LocateHint == LocateHint.TakingLong;
+            bool searching = !choosingFloor && !doors;
+            scan.Active = searching && Session.TryingMap;
 
-            SetVisible(floorSection, false);
-            bool doors = Session.LocateHint == LocateHint.UseDoor;
-            bool reminder = Session.LocateHint == LocateHint.TakingLong;
-            // 1b · Room not recognised: after the reminder time the title says so plainly.
-            title.text = reminder ? "Can't recognise this room yet"
-                : Session.RelocatingAfterFloorChange ? "You're on floor " + floor
+            // The title: the floor question, the door list, or the search (1b has its title in the warning card).
+            SetVisible(warningCard, reminder);
+            warningTitle.text = "Can't recognise this room yet";
+            warningBody.text = "Point the phone at walls, doors and signs, not the floor. Good light helps.";
+            title.text = choosingFloor ? "Which floor are you on?"
+                : doors ? "Where are you?"
+                : Session.RelocatingAfterFloorChange ? "You're on floor " + Floor()
                 : Session.Relocating ? "Find your position again"
                 : "Finding where you are";
-            setOnMap.text = reminder || doors ? "Set my position on the map" : "Choose my position on the map";
-            SetVisible(setOnMap, true);
-            floorChosen.text = "Floor " + floor;
-            SetVisible(floorRow, !Session.Relocating); // the floor is known after a floor change, and kept by Fix position
-            hint.text = Hint();
-            SetVisible(hint, hint.text.Length > 0);
-            status.text = Status();
-            SetVisible(status, status.text.Length > 0);
+            SetVisible(title, !reminder);
 
-            SetVisible(showDoors, !doors);
-            showDoors.EnableInClassList("button--primary", reminder);
+            hint.text = searching ? Hint() : "";
+            SetVisible(hint, hint.text.Length > 0 && !reminder);
+            RenderProgress(searching && !reminder); // 1b has its own card instead of the bar
+            mappedNote.text = "Only the mapped part of " + (Session.Venue?.Name ?? "the building") + " works. Outside it, choose your position on the map.";
+            SetVisible(mappedNote, reminder);
+
+            SetVisible(floorSection, choosingFloor);
+            if (choosingFloor) RenderFloors();
             SetVisible(doorSection, doors);
-            RenderAreas(!doors);
             SetVisible(hideDoors, doors && Session.TryingMap);
             if (doors) RenderDoors();
+
+            SetVisible(retry, reminder);
+            setOnMap.EnableInClassList("button--primary", false);
+            SetVisible(setOnMap, true);
+
+            // "More ways to find you": only while the search runs, folded as the person left it.
+            SetVisible(more, searching);
+            SetVisible(moreBody, searching && moreOpen);
+            moreIcon.Kind = moreOpen ? "collapse" : "expand";
+            moreSummary.text = Summary();
+            if (searching && moreOpen)
+            {
+                floorChosen.text = "Floor " + Floor();
+                SetVisible(floorRow, !Session.Relocating); // the floor is known after a floor change, and kept by Fix position
+                RenderAreas();
+            }
+        }
+
+        private void ToggleMore()
+        {
+            moreOpen = !moreOpen;
+            PlayerPrefs.SetInt(MoreOpenKey, moreOpen ? 1 : 0);
+            PlayerPrefs.Save();
+            Render();
+        }
+
+        private string Floor() => Session.UserFloor.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>"IKDC · floors 1–3", as the blueprint's chip "VR lab building · floors 1–2".</summary>
+        private string BuildingText()
+        {
+            VenuePackage venue = Session.Venue;
+            if (venue == null) return "";
+            IReadOnlyList<FloorInfo> floors = venue.Manifest.Floors;
+            if (floors.Count == 0) return venue.Name;
+            int low = int.MaxValue, high = int.MinValue;
+            foreach (FloorInfo f in floors)
+            {
+                low = Math.Min(low, f.Number);
+                high = Math.Max(high, f.Number);
+            }
+
+            string range = low == high ? "floor " + low.ToString(CultureInfo.InvariantCulture)
+                : "floors " + low.ToString(CultureInfo.InvariantCulture) + "–" + high.ToString(CultureInfo.InvariantCulture);
+            return ShortName(venue.Name) + " · " + range;
+        }
+
+        /// <summary>"IKDC (Ingvar Kamprad Designcentrum)" becomes "IKDC", so the chip stays one line.</summary>
+        private static string ShortName(string name)
+        {
+            int bracket = name.IndexOf(" (", StringComparison.Ordinal);
+            return bracket > 0 ? name.Substring(0, bracket) : name;
+        }
+
+        /// <summary>What is chosen under the fold: "Floor 1 · Inside the VR lab".</summary>
+        private string Summary()
+        {
+            string text = "Floor " + Floor();
+            string area = Session.AreaName(Session.HintedArea);
+            if (area != null) text += " · " + area;
+            return text + (moreOpen ? "" : " · change the floor or area, or start at a door");
         }
 
         private string Hint()
@@ -148,35 +235,60 @@ namespace IndoorNavigation.UI.Screens
             switch (Session.LocateHint)
             {
                 case LocateHint.RaisePhone:
-                    return "Hold the phone up, as if taking a photo, and look around you.";
+                    return "Hold the phone up and slowly look around the room.";
                 case LocateHint.LookAround:
-                    return "Good. Keep it up and turn slowly to the left and the right.";
-                case LocateHint.TakingLong:
-                    return "The app has not recognised this floor yet. Keep looking around slowly, or tell it where you are: at a door, or on the map.";
+                    return "Good. Keep turning slowly to the left and the right.";
                 default:
-                    return Session.TryingMap ? "" : "This floor has no saved map here. Tell the app where you are:";
+                    return Session.TryingMap ? "Hold the phone up and slowly look around the room." : "This floor has no saved map here. Start at a door, or choose your position on the map.";
             }
         }
 
-        private string Status()
+        /// <summary>
+        /// The bar moves through the floor's maps as the search does (<see cref="LocateProgress.Fraction"/>);
+        /// the line under it says which map is matched now and how many there are.
+        /// </summary>
+        private void RenderProgress(bool searching)
         {
-            if (Session.PositionState == PositionState.Lost) return "Lost the room. Keep looking around slowly.";
-            if (!Session.TryingMap) return "";
-            return "Recognising floor " + Session.UserFloor.ToString(CultureInfo.InvariantCulture) + "… "
-                + Session.LocateSeconds.ToString("F0", CultureInfo.InvariantCulture) + " s";
+            LocateProgress p = Session.LocateProgress;
+            bool show = searching && (Session.TryingMap || Session.PositionState == PositionState.Lost);
+            SetVisible(progress, show);
+            if (!show) return;
+            progressFill.style.width = Length.Percent((float)(p.Fraction * 100));
+            if (Session.PositionState == PositionState.Lost && !Session.TryingMap)
+            {
+                status.text = "Lost the room. Keep looking around slowly.";
+                return;
+            }
+
+            string area = Session.AreaName(p.AreaId);
+            string which = p.MapCount > 1 && area != null
+                ? " · " + area + " (" + (p.MapIndex + 1).ToString(CultureInfo.InvariantCulture) + " of " + p.MapCount.ToString(CultureInfo.InvariantCulture) + ")"
+                : "";
+            switch (p.Stage)
+            {
+                case LocateStage.LoadingMap:
+                    status.text = "Loading the saved map" + which;
+                    break;
+                case LocateStage.Checking:
+                    status.text = "Found a match. Checking it…";
+                    break;
+                default:
+                    status.text = "Matching the room with the saved map" + which;
+                    break;
+            }
         }
 
         /// <summary>
         /// "Where on this floor?": one chip per area with a map. Optional; a tap tries that area's map
         /// first (decision record 13). The chosen one is highlighted.
         /// </summary>
-        private void RenderAreas(bool show)
+        private void RenderAreas()
         {
             IReadOnlyList<AreaInfo> areas = Session.AreasOnFloor;
-            show = show && areas.Count > 1;
+            bool show = areas.Count > 1;
             SetVisible(areaSection, show);
             if (!show) return;
-            areaIntro.text = "Where on floor " + Session.UserFloor.ToString(CultureInfo.InvariantCulture) + "? Tap one to find you faster.";
+            areaIntro.text = "Where on floor " + Floor() + "? Tap one to find you faster.";
 
             var key = new System.Text.StringBuilder(Session.HintedArea ?? "");
             foreach (AreaInfo a in areas) key.Append('|').Append(a.Id);
@@ -187,20 +299,11 @@ namespace IndoorNavigation.UI.Screens
             foreach (AreaInfo area in areas)
             {
                 string id = area.Id;
-                var chip = new Button(() => Session.HintArea(id)) { text = ShortName(area) };
+                var chip = new Button(() => Session.HintArea(id)) { text = Session.AreaName(id) };
                 chip.AddToClassList("area-chip");
                 chip.EnableInClassList("area-chip--on", id == Session.HintedArea);
                 areaList.Add(chip);
             }
-        }
-
-        /// <summary>"Floor 1, inside the VR lab" becomes "Inside the VR lab".</summary>
-        private static string ShortName(AreaInfo area)
-        {
-            string name = area.Name ?? area.Id;
-            int comma = name.IndexOf(", ", System.StringComparison.Ordinal);
-            if (comma >= 0 && name.StartsWith("Floor", System.StringComparison.Ordinal)) name = name.Substring(comma + 2);
-            return name.Length > 0 ? char.ToUpperInvariant(name[0]) + name.Substring(1) : name;
         }
 
         private void RenderFloors()
@@ -238,7 +341,7 @@ namespace IndoorNavigation.UI.Screens
                 return;
             }
 
-            doorIntro.text = "Where are you? Choose the room you're in, or the door you're standing in front of, outside it. You'll then aim at that door.";
+            doorIntro.text = "Choose the room you're in, or the door you're standing in front of, outside it. You'll then aim at that door.";
             int lastFloor = int.MinValue;
             bool? lastInside = null;
             foreach (DoorInfo door in doors)
