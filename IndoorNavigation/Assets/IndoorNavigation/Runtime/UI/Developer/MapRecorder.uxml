@@ -31,11 +31,11 @@
                 <ui:TextField name="door-name" class="text-field" />
                 <ui:Label text="What visitors call it, such as VR lab, Lift or Toilets. They choose doors by this name." class="small" />
                 <ui:Toggle name="door-room" label="People may start inside this room" class="door-room" />
-                <ui:VisualElement class="row recorder-row">
+                <ui:VisualElement class="row button-row recorder-row">
                     <ui:Button name="door-check-left" text="Check left" class="button recorder-button" />
                     <ui:Button name="door-check-right" text="Check right" class="button recorder-button" />
                 </ui:VisualElement>
-                <ui:VisualElement class="row recorder-row">
+                <ui:VisualElement class="row button-row recorder-row">
                     <ui:Button name="door-redo" text="Mark again" class="button recorder-button" />
                     <ui:Button name="door-done" text="Done" class="button button--primary recorder-button recorder-button--wide" />
                 </ui:VisualElement>
@@ -43,11 +43,11 @@
             <!-- Not a ScrollView: on a touch screen a scroll view takes a short tap as the start of a drag,
                  so the chips inside it never got their click (build 9). -->
             <ui:VisualElement name="doors" class="recorder-doors" />
-            <ui:VisualElement name="mark-row" class="row recorder-row">
+            <ui:VisualElement name="mark-row" class="row button-row recorder-row">
                 <ui:Button name="undo" text="Undo" class="button recorder-button" />
                 <ui:Button name="mark" text="Mark d1-left" class="button button--accent recorder-button recorder-button--wide" />
             </ui:VisualElement>
-            <ui:VisualElement name="save-row" class="row recorder-row">
+            <ui:VisualElement name="save-row" class="row button-row recorder-row">
                 <ui:Button name="close" text="Close" class="button recorder-button" />
                 <ui:Button name="pause" text="Pause" tooltip="Save a checkpoint and test relocalisation. The saved map stays unchanged until recording is continued and saved again." class="button recorder-button" />
                 <ui:Button name="save" text="Save" class="button button--primary recorder-button" />

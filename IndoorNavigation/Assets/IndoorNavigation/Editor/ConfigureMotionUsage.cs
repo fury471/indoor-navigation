@@ -44,8 +44,9 @@ namespace IndoorNavigation.Editor
             string frameworkTarget = project.GetUnityFrameworkTargetGuid();
             project.AddFrameworkToProject(frameworkTarget, "CoreMotion.framework", false);
             project.AddFrameworkToProject(frameworkTarget, "AVFoundation.framework", false);
+            project.AddFrameworkToProject(frameworkTarget, "UIKit.framework", false);
             project.WriteToFile(projectPath);
-            UnityEngine.Debug.Log("[MotionUsage] NSMotionUsageDescription & NSCameraUsageDescription checked, CoreMotion & AVFoundation linked");
+            UnityEngine.Debug.Log("[MotionUsage] NSMotionUsageDescription & NSCameraUsageDescription checked, CoreMotion, AVFoundation & UIKit linked");
         }
     }
 }

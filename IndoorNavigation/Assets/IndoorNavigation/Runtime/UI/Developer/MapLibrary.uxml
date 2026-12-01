@@ -24,7 +24,7 @@
         <ui:VisualElement name="maps-actions" class="sheet maps-sheet">
             <ui:Label name="maps-selected" class="strong" />
             <ui:Label name="maps-selected-detail" class="small" />
-            <ui:VisualElement class="row maps-buttons">
+            <ui:VisualElement class="row button-row maps-buttons">
                 <ui:Button name="maps-test" text="Test" class="button maps-button" />
                 <ui:Button name="maps-continue" text="Continue" class="button maps-button" />
                 <ui:Button name="maps-delete" text="Delete" class="button button--danger maps-button" />
@@ -35,7 +35,7 @@
         <ui:VisualElement name="maps-confirm" class="sheet maps-sheet">
             <ui:Label name="maps-confirm-title" class="strong" />
             <ui:Label text="The map and its kept copy are removed from this phone. Copy WorldMaps to the PC first if you might need it." class="small" />
-            <ui:VisualElement class="row maps-buttons">
+            <ui:VisualElement class="row button-row maps-buttons">
                 <ui:Button name="maps-confirm-cancel" text="Keep it" class="button maps-button" />
                 <ui:Button name="maps-confirm-delete" text="Delete" class="button button--danger-solid maps-button" />
             </ui:VisualElement>
@@ -53,7 +53,7 @@
                 <ui:Button name="maps-floor-up" text="+" class="button button--small maps-step" />
             </ui:VisualElement>
             <ui:Label name="maps-form-message" class="small maps-form-message" />
-            <ui:VisualElement class="row maps-buttons">
+            <ui:VisualElement class="row button-row maps-buttons">
                 <ui:Button name="maps-form-cancel" text="Cancel" class="button maps-button" />
                 <ui:Button name="maps-form-start" text="Start recording" class="button button--primary maps-button" />
             </ui:VisualElement>

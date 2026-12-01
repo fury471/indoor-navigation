@@ -48,7 +48,7 @@
                     <ui:Label name="remaining" class="small" />
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:VisualElement class="row">
+            <ui:VisualElement class="row button-row">
                 <ui:Button name="details" text="Details" class="button half-button" />
                 <ui:Button name="show-tips" text="Show tips" class="button half-button" />
                 <ui:Button name="end-route" text="End route" class="button button--danger half-button" />

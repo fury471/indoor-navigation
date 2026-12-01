@@ -606,3 +606,42 @@ Why: decision record 21. Fury's feedback on build 25, and the blueprint's "Under
   9. Search "gym" (not in the building): 4b names the need and offers other searches.
   10. Turn on flight mode, or wait for a slow answer: within about 10 s, keyword search answers with its banner.
 
+## Build 27 — keyboard dismissal, Screen 1 sheet scroll, unified controls, smart-search UX, and thermal optimization (1 Dec 2026)
+
+Result of `final-008` (build 26), tested on the iPhone 16 Pro on 1 Dec:
+- The iOS keyboard and Unity's floating mobile input bar stayed on screen after typing and tapping a row or button (V1 → V2, 2b, 3, H, World maps).
+- Screen 1 and 1b scrolled only the small `more-body` slit at the bottom of the sheet, clipping button borders (`Start at a door or room` and the 4th door in `Where are you?`).
+- Action button heights and horizontal margins varied (`44 pt` vs `48 pt` vs `52 pt`, `4 px` inset on split rows, `52 pt` vs `44 pt` back buttons, `48 pt` vs `56 pt` map controls).
+- On Screen 2 / 2b, `Describe what you need instead` and `Search` both opened the same smart-search surface even when no place names matched (`Where can I get lunch?`).
+- The iPhone 16 Pro grew noticeably hot during a short session.
+
+Changes in source:
+- **Keyboard dismissal (`IndoorNavigationBridge.mm`, `ScreenPresenter`, `ScreenHost`, presenters):**
+  - Every `TextField` sets `hideMobileInput = true` so typing happens inline without Unity's duplicate floating input bar.
+  - `ScreenPresenter.AttachKeyboardGuard` dismisses focus and the iOS keyboard (`INUI_DismissKeyboard` via `UIApplication sendAction:@selector(resignFirstResponder)`) whenever a tap lands outside a `TextField`, when a focused container hides (`SetVisible`), on screen transitions (`ScreenHost`), or on Return/submit.
+- **Screen 1 / 1b sheet & door list (`Locate.uxml`, `LocatePresenter`, `Tokens.uss`):**
+  - Replaced the nested `more-body` scroll slit with one unified `locate-scroll` container (`max-height: 76%`, border-safe inner padding, smooth scroll on opening `More ways to find you`).
+  - Styled floor and door pickers as `ListRows` cards above a hairline-separated sticky action footer.
+- **Unified 4-tier control sizing (`Tokens.uss`, UXMLs, `PlaceSheets`, `SetOnMapPresenter`):**
+  - Standard action buttons and single-line inputs: `48 pt` (`16 px` Bold, radius `14`), with `.button-row` negative-gutter alignment so split buttons sit flush with full-width controls.
+  - List rows: `56 pt` minimum height.
+  - Chips, inline compact buttons (`button--small`), and header back/close buttons: `44 pt`.
+  - Floating map controls (`5`, `B`, `C`, `A`): `48×48 pt`.
+- **Screen 2 / 2b smart-search flow (`Ask.uxml`, `AskPresenter`, `NavigationControls`):**
+  - Discovery (`2`): tapping an example need runs `AskAsync` directly; footer holds `Browse places` and `Choose on map` without a disabled `Search` button.
+  - Typing (`2b`): collapses the top header and hides the bottom footer so suggestions sit clear of the keyboard; separates `Places · go straight to route` from a single `"sparkle"` smart-search card (`Search for “…”` when 0 place names match, `Find matches for “…”` below matched places).
+- **Thermal & battery optimization (`CompositionRoot`, `DepthOcclusion`, `RouteView`, `WorldMapPositionSource`, `ArCameraAttitude`, `FeaturePointFeed`, `NavigateArPresenter`, `MiniaturePresenter`, `MiniatureRenderer`):**
+  - Adaptive `Application.targetFrameRate`: `60 fps` only when the live camera is visible (`1`, `1b`, `A`, `MapRecorder`) or a map/3D touch gesture is active; `30 fps` across all opaque 2D UI and LLM screens.
+  - Behind opaque screens, disables `ARCameraBackground` (4K video + depth blit) and sets `Camera.cullingMask = 0` with solid-colour clear while keeping `ARSession` 6DoF tracking and `PlanAlignment` active.
+  - Enables LiDAR `AROcclusionManager` only when 3D AR overlays are visible (`A`, `Doors in AR`, `MapRecorder`), and pauses `ARSession` when back on `V1`/`V2`/`V3` or `0b`.
+  - Splits `RouteView` into cached `planLayer` + dynamic `overlayLayer` (skipping floor-plan re-tessellation and `PlaceLabels` when `ScreenTransform` is unchanged in `NorthUp` mode) and batches wall/stair/door-leaf/glass strokes.
+  - Throttles camera-permission polling (`1 Hz`), attitude pitch (`10 Hz`), feature-point projection (`10 Hz`), pauses `NavigateArPresenter`'s pin timer outside Screen `A` (`30 Hz` when active), and caps the 3D miniature `RenderTexture` at `1280 px` with `2×` MSAA.
+- Verification:
+  - All 17 `.uxml` files validated; all 9 Editor/test assemblies and all 4 `UNITY_IOS` non-Editor player assemblies compile with zero errors; **441** Core EditMode tests and **36** `scan-to-plan` Python tests pass offline; `BlueprintUiTests` updated with Screen 1 button-height parity and Screen 2b smart-search assertions.
+- Build: pending fresh Unity iOS export (`final-009`; required because `IndoorNavigationBridge.mm`, UXML/USS and C# changed).
+- On the phone, check:
+  1. On `V1`, type `ikdc` (confirm no floating bar above the keyboard) and tap the IKDC row: `V2` opens with the keyboard dismissed at once.
+  2. On `1` and `1b`, open **More ways to find you** and scroll up/down: the whole sheet scrolls smoothly with full button borders, and **Where are you?** shows equal-height footer buttons below a clean divider.
+  3. On `2`, tap an example (`Where can I get lunch?`) to jump straight to `3b`/`4`; go back, type `Where can I get lunch?` (`Search for “Where can I get lunch?”` card only, no duplicate bottom `Search`) and `pri` (`Places · go straight to route` above `Find matches for “pri”`); tap `Cancel` and confirm the keyboard closes.
+  4. Navigate a multi-floor route lowering (`B`), raising (`A`), and opening `3D` (`D`): verify 6DoF tracking and AR occlusion work as before while phone temperature stays cool/warm rather than hot.
+

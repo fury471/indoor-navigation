@@ -45,7 +45,7 @@
                 <ui:Label name="show-on-map-text" text="Show on map" class="button-text" picking-mode="Ignore" />
             </ui:Button>
             <ui:Button name="edit" text="Edit search" class="button button--primary" />
-            <ui:VisualElement name="browse-row" class="row">
+            <ui:VisualElement name="browse-row" class="row button-row">
                 <ui:Button name="browse" text="Browse list" class="button half-button" />
                 <ui:Button name="browse-map" text="Browse the map" class="button half-button" />
             </ui:VisualElement>

@@ -40,7 +40,7 @@ namespace IndoorNavigation.UI.Screens
             message = Find<Label>("message");
             confirm = Find<Button>("confirm");
             Button back = Find<Button>("back");
-            back.Add(new NavigationIcon("back"));
+            back.Add(new NavigationIcon("back", NavigationIcon.Ink));
             back.clicked += Session.CancelSetOnMap;
             Find<Button>("restart").clicked += Restart;
             confirm.clicked += Confirm;

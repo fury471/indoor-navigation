@@ -47,11 +47,22 @@ namespace IndoorNavigation.UI.Screens
             wifiNote = Find<Label>("wifi-note");
 
             query.RegisterValueChangedCallback(_ => Rebuild());
-            Find<Button>("show-all").clicked += () => query.value = "";
+            query.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode != KeyCode.Return && e.keyCode != KeyCode.KeypadEnter) return;
+                DismissKeyboard(Root);
+                e.StopPropagation();
+            });
+            Find<Button>("show-all").clicked += () =>
+            {
+                query.value = "";
+                DismissKeyboard(Root);
+            };
             back.clicked += Back;
             Find<Button>("another").clicked += Back;
             downloadButton.clicked += () =>
             {
+                DismissKeyboard(Root);
                 if (selected?.Status == VenueStatus.Available) RunAsync(Session.DownloadAsync(selected.Id));
             };
             SetVisible(detailsView, false);
@@ -144,6 +155,7 @@ namespace IndoorNavigation.UI.Screens
 
         private void ShowDetails(VenueSummary venue)
         {
+            DismissKeyboard(Root);
             selected = venue;
             venueName.text = venue.Name;
             venueStatus.text = StatusText(venue.Status);

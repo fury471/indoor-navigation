@@ -109,6 +109,20 @@ namespace IndoorNavigation.UI
                 double a = (x0 - cx) / baseScale, b = (y0 - cy) / baseScale;
                 return (px + (a * cos) + (b * sin), pz - (a * sin) + (b * cos));
             }
+
+            public bool ApproxEquals(ScreenTransform other) =>
+                Math.Abs(px - other.px) < 1e-4
+                && Math.Abs(pz - other.pz) < 1e-4
+                && Math.Abs(cx - other.cx) < 1e-3
+                && Math.Abs(cy - other.cy) < 1e-3
+                && Math.Abs(cos - other.cos) < 1e-5
+                && Math.Abs(sin - other.sin) < 1e-5
+                && Math.Abs(baseScale - other.baseScale) < 1e-4
+                && Mathf.Abs(areaCentreX - other.areaCentreX) < 1e-3f
+                && Mathf.Abs(areaCentreY - other.areaCentreY) < 1e-3f
+                && Mathf.Abs(zoom - other.zoom) < 1e-4f
+                && Mathf.Abs(panX - other.panX) < 1e-2f
+                && Mathf.Abs(panY - other.panY) < 1e-2f;
         }
 
         /// <summary>A place shown on the map for choosing (screens 4d, 6).</summary>
@@ -192,6 +206,10 @@ namespace IndoorNavigation.UI
         private readonly List<(double X, double Z)> focusPoints = new List<(double, double)>();
         private readonly List<Vector2> strokeBuffer = new List<Vector2>();
         private readonly List<Rect> takenLabels = new List<Rect>();
+        private readonly VisualElement planLayer;
+        private readonly VisualElement overlayLayer;
+        private ScreenTransform lastMap;
+        private bool hadLastMap;
 
         public RouteView()
         {
@@ -203,8 +221,25 @@ namespace IndoorNavigation.UI
             style.borderBottomRightRadius = 20;
             style.backgroundColor = Ground;
             pickingMode = PickingMode.Ignore;
-            generateVisualContent += Draw;
-            RegisterCallback<GeometryChangedEvent>(_ => PlaceLabels());
+
+            planLayer = CreateLayer("route-plan-layer", DrawPlanLayer);
+            overlayLayer = CreateLayer("route-overlay-layer", DrawOverlayLayer);
+            Add(planLayer);
+            Add(overlayLayer);
+
+            RegisterCallback<GeometryChangedEvent>(_ => RefreshLayers(forcePlan: true));
+        }
+
+        private static VisualElement CreateLayer(string layerName, Action<MeshGenerationContext> draw)
+        {
+            var layer = new VisualElement { name = layerName, pickingMode = PickingMode.Ignore };
+            layer.style.position = Position.Absolute;
+            layer.style.left = 0;
+            layer.style.top = 0;
+            layer.style.right = 0;
+            layer.style.bottom = 0;
+            layer.generateVisualContent += draw;
+            return layer;
         }
 
         /// <summary>When false, room names are left out (the minimap is too small for them).</summary>
@@ -238,7 +273,7 @@ namespace IndoorNavigation.UI
                     break;
                 }
                 pointers[e.pointerId] = now;
-                PlaceLabels(); MarkDirtyRepaint();
+                RefreshLayers(forcePlan: true);
                 e.StopPropagation();
             });
             Action<int> release = id =>
@@ -258,7 +293,8 @@ namespace IndoorNavigation.UI
             RegisterCallback<WheelEvent>(e =>
             {
                 zoom = Mathf.Clamp(zoom * Mathf.Pow(1.1f, -e.delta.y / 3), 0.6f, 5f);
-                PlaceLabels(); MarkDirtyRepaint(); e.StopPropagation();
+                RefreshLayers(forcePlan: true);
+                e.StopPropagation();
             });
         }
 
@@ -300,8 +336,7 @@ namespace IndoorNavigation.UI
         {
             pan = Vector2.zero;
             zoom = 1;
-            PlaceLabels();
-            MarkDirtyRepaint();
+            RefreshLayers(forcePlan: true);
         }
 
         /// <summary>Where north points on screen, degrees clockwise from up: for the compass on the Orientation button.</summary>
@@ -325,8 +360,32 @@ namespace IndoorNavigation.UI
                 : MapOrientation.NorthUp;
             fovDegrees = Math.Max(20, Math.Min(120, cameraFovDegrees));
             if (newPlan) { pan = Vector2.zero; zoom = 1; MakeLabels(); }
-            PlaceLabels();
-            MarkDirtyRepaint();
+            RefreshLayers(forcePlan: newPlan);
+        }
+
+        /// <summary>
+        /// Splits the static floor plan + room labels from the dynamic route/dot/cone overlay so walking or
+        /// turning in NorthUp mode only repaints the lightweight overlay instead of re-tessellating the plan.
+        /// </summary>
+        private void RefreshLayers(bool forcePlan)
+        {
+            ScreenTransform map = default;
+            bool hasMap = venue != null && TryMapping(out map);
+            bool mapChanged = forcePlan || hasMap != hadLastMap || (hasMap && !map.ApproxEquals(lastMap));
+            lastMap = map;
+            hadLastMap = hasMap;
+            if (mapChanged)
+            {
+                planLayer.MarkDirtyRepaint();
+                PlaceLabels();
+            }
+            else
+            {
+                PlaceMarkerNumbers();
+                PlaceChoiceTags();
+            }
+
+            overlayLayer.MarkDirtyRepaint();
         }
 
         private FloorPlan Plan => venue?.PlanOf(floor);
@@ -434,14 +493,21 @@ namespace IndoorNavigation.UI
             return true;
         }
 
-        private void Draw(MeshGenerationContext context)
+        private void DrawPlanLayer(MeshGenerationContext context)
+        {
+            FloorPlan plan = Plan;
+            if (venue == null || plan == null || !TryMapping(out ScreenTransform map)) return;
+            Painter2D painter = context.painter2D;
+            painter.lineJoin = LineJoin.Round;
+            DrawPlan(painter, plan, map);
+        }
+
+        private void DrawOverlayLayer(MeshGenerationContext context)
         {
             if (venue == null || !TryMapping(out ScreenTransform map)) return;
             Painter2D painter = context.painter2D;
             painter.lineJoin = LineJoin.Round;
 
-            FloorPlan plan = Plan;
-            if (plan != null) DrawPlan(painter, plan, map);
             if (route != null) DrawChoices(painter, map);
             if (route != null) DrawRoute(painter, map);
             DrawMarkers(painter, map);
@@ -532,11 +598,11 @@ namespace IndoorNavigation.UI
             // Stairs: their treads, as hairlines, under the walls (blueprint: the stairs card's hatching).
             painter.lineCap = LineCap.Butt;
             painter.lineWidth = 1f;
-            for (int i = 0; i < plan.StairLines.Count; i++)
+            for (int pass = 0; pass < 2; pass++)
             {
-                PlanSegment line = plan.StairLines[i];
-                painter.strokeColor = stairInDemo[i] ? Detail : DetailQuiet;
-                Line(painter, map.ToScreen(line.A.X, line.A.Z), map.ToScreen(line.B.X, line.B.Z));
+                bool demo = pass == 1;
+                painter.strokeColor = demo ? Detail : DetailQuiet;
+                StrokeSegments(painter, plan.StairLines, stairInDemo, demo, map);
             }
 
             // Doors as architectural plans draw them, but quieter than walls: the open leaf and a hairline
@@ -548,9 +614,25 @@ namespace IndoorNavigation.UI
                 painter.strokeColor = demo ? Detail : DetailQuiet;
                 painter.lineWidth = 0.75f;
                 Swing(painter, door, map);
+            }
+
+            for (int pass = 0; pass < 2; pass++)
+            {
+                bool demo = pass == 1;
                 painter.strokeColor = demo ? WallDemo : WallQuiet;
                 painter.lineWidth = demo ? Mathf.Clamp(0.06f * scale, 1f, 1.5f) : 1f;
-                Line(painter, map.ToScreen(door.Hinge.X, door.Hinge.Z), map.ToScreen(door.LeafEnd.X, door.LeafEnd.Z));
+                bool any = false;
+                painter.BeginPath();
+                for (int i = 0; i < plan.DoorSymbols.Count; i++)
+                {
+                    if (doorInDemo[i] != demo) continue;
+                    PlanDoorSymbol door = plan.DoorSymbols[i];
+                    painter.MoveTo(map.ToScreen(door.Hinge.X, door.Hinge.Z));
+                    painter.LineTo(map.ToScreen(door.LeafEnd.X, door.LeafEnd.Z));
+                    any = true;
+                }
+
+                if (any) painter.Stroke();
             }
 
             // Walls: straight lines meeting at exact corners (build 17), so round caps close every corner.
@@ -560,17 +642,29 @@ namespace IndoorNavigation.UI
                 bool demo = pass == 1; // quiet walls first, the demo zone's on top
                 painter.strokeColor = demo ? WallDemo : WallQuiet;
                 painter.lineWidth = demo ? Mathf.Clamp(0.09f * scale, 1.25f, 2f) : Mathf.Clamp(0.06f * scale, 1f, 1.5f);
-                for (int i = 0; i < plan.Walls.Count; i++)
-                {
-                    if (wallInDemo[i] != demo) continue;
-                    PlanSegment wall = plan.Walls[i];
-                    Line(painter, map.ToScreen(wall.A.X, wall.A.Z), map.ToScreen(wall.B.X, wall.B.Z));
-                }
+                StrokeSegments(painter, plan.Walls, wallInDemo, demo, map);
             }
 
             painter.strokeColor = Glass;
             painter.lineWidth = Mathf.Clamp(0.1f * scale, 1.5f, 2.5f);
-            foreach (PlanSegment glass in plan.GlassWalls) Line(painter, map.ToScreen(glass.A.X, glass.A.Z), map.ToScreen(glass.B.X, glass.B.Z));
+            StrokeSegments(painter, plan.GlassWalls, null, false, map);
+        }
+
+        private static void StrokeSegments(Painter2D painter, IReadOnlyList<PlanSegment> segments, List<bool> flags, bool matchFlag, ScreenTransform map)
+        {
+            if (segments.Count == 0) return;
+            bool any = false;
+            painter.BeginPath();
+            for (int i = 0; i < segments.Count; i++)
+            {
+                if (flags != null && flags[i] != matchFlag) continue;
+                PlanSegment seg = segments[i];
+                painter.MoveTo(map.ToScreen(seg.A.X, seg.A.Z));
+                painter.LineTo(map.ToScreen(seg.B.X, seg.B.Z));
+                any = true;
+            }
+
+            if (any) painter.Stroke();
         }
 
         /// <summary>The quarter arc a door sweeps, from its open leaf's end to the far jamb.</summary>

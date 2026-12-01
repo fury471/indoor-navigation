@@ -121,6 +121,21 @@ namespace IndoorNavigation.Tests.UI
                 Click(locate.Q<Button>("more"));
                 Assert.IsTrue(Visible(locate.Q("more-body")));
                 yield return Capture(root, target, size, "locate-more");
+                Click(locate.Q<Button>("show-doors"));
+                yield return Capture(root, target, size, "locate-doors");
+                if (Visible(locate.Q<Button>("hide-doors")))
+                {
+                    Assert.AreEqual(
+                        locate.Q<Button>("set-on-map").worldBound.height,
+                        locate.Q<Button>("hide-doors").worldBound.height,
+                        1f,
+                        "Footer action buttons on Screen 1 must share one unified height.");
+                    Click(locate.Q<Button>("hide-doors"));
+                }
+                else
+                {
+                    session.HideDoors();
+                }
                 Click(locate.Q<Button>("more"));
                 Assert.IsFalse(Visible(locate.Q("more-body")));
 
@@ -146,8 +161,13 @@ namespace IndoorNavigation.Tests.UI
                 session.ChooseFloor(1);
                 position.SetFound();
                 yield return Capture(root, target, size, "ask");
+                Screen("2").Q<TextField>("request").value = "Where can I get lunch?";
+                Assert.IsFalse(Visible(Screen("2").Q("typing")), "No named place matches a natural-language question.");
+                Assert.IsTrue(Visible(Screen("2").Q("smart-search")), "Smart search card handles natural-language needs.");
+                Assert.IsFalse(Visible(Screen("2").Q("ask-footer")), "Footer hides while typing so Search is not duplicated.");
                 Screen("2").Q<TextField>("request").value = realPlan ? "Toilet" : "printer";
                 Assert.Greater(Screen("2").Q("typed-places").childCount, 0);
+                Assert.IsTrue(Visible(Screen("2").Q("smart-search")), "Smart search stays available below named places.");
                 yield return Capture(root, target, size, "typing");
                 var asking = session.AskAsync(realPlan ? "toilet" : "printer");
                 while (!asking.IsCompleted) yield return null;

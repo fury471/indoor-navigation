@@ -43,11 +43,15 @@ namespace IndoorNavigation.UI.Screens
         private readonly VisualElement progressFill;
         private readonly Label status;
         private readonly Label mappedNote;
+        private readonly ScrollView locateScroll;
         private readonly VisualElement floorSection;
-        private readonly ScrollView floorList;
+        private readonly VisualElement floorList;
         private readonly VisualElement doorSection;
         private readonly Label doorIntro;
-        private readonly ScrollView doorList;
+        private readonly VisualElement doorList;
+        private readonly VisualElement searchActions;
+        private readonly VisualElement searchClose;
+        private readonly VisualElement locateFooter;
         private readonly Button hideDoors;
         private readonly Button retry;
         private readonly Button setOnMap;
@@ -88,11 +92,15 @@ namespace IndoorNavigation.UI.Screens
             progressFill = Find<VisualElement>("progress-fill");
             status = Find<Label>("status");
             mappedNote = Find<Label>("mapped-note");
+            locateScroll = Find<ScrollView>("locate-scroll");
             floorSection = Find<VisualElement>("floor-section");
-            floorList = Find<ScrollView>("floor-list");
+            floorList = Find<VisualElement>("floor-list");
             doorSection = Find<VisualElement>("door-section");
             doorIntro = Find<Label>("door-intro");
-            doorList = Find<ScrollView>("door-list");
+            doorList = Find<VisualElement>("door-list");
+            searchActions = Find<VisualElement>("search-actions");
+            searchClose = Find<VisualElement>("search-close");
+            locateFooter = Find<VisualElement>("locate-footer");
             hideDoors = Find<Button>("hide-doors");
             retry = Find<Button>("retry");
             setOnMap = Find<Button>("set-on-map");
@@ -169,10 +177,26 @@ namespace IndoorNavigation.UI.Screens
             SetVisible(mappedNote, reminder);
 
             SetVisible(floorSection, choosingFloor);
-            if (choosingFloor) RenderFloors();
+            if (choosingFloor)
+            {
+                doorIntro.text = "Choose the floor you're on now.";
+                RenderFloors();
+            }
+
             SetVisible(doorSection, doors);
             SetVisible(hideDoors, doors && Session.TryingMap);
             if (doors) RenderDoors();
+            SetVisible(doorIntro, choosingFloor || doors);
+
+            // In floor/door picker modes, action buttons stay pinned below a clean divider while the list scrolls;
+            // while searching (1 and 1b), the whole sheet scrolls as one unified container without clipping borders.
+            VisualElement mapHost = searching ? searchActions : locateFooter;
+            if (setOnMap.parent != mapHost) mapHost.Add(setOnMap);
+            VisualElement closeHost = searching ? searchClose : locateFooter;
+            if (close.parent != closeHost) closeHost.Add(close);
+            SetVisible(searchActions, searching);
+            SetVisible(searchClose, searching && Session.Relocating);
+            SetVisible(locateFooter, !searching);
 
             SetVisible(retry, reminder);
             setOnMap.EnableInClassList("button--primary", false);
@@ -198,6 +222,13 @@ namespace IndoorNavigation.UI.Screens
             PlayerPrefs.SetInt(MoreOpenKey, moreOpen ? 1 : 0);
             PlayerPrefs.Save();
             Render();
+            if (moreOpen)
+            {
+                locateScroll.schedule.Execute(() =>
+                {
+                    if (moreOpen && showDoors.panel != null) locateScroll.ScrollTo(showDoors);
+                }).StartingIn(20);
+            }
         }
 
         private string Floor() => Session.UserFloor.ToString(CultureInfo.InvariantCulture);
@@ -322,13 +353,12 @@ namespace IndoorNavigation.UI.Screens
             floorsShown = key.ToString();
 
             floorList.Clear();
+            if (floors.Count == 0) return;
+            VisualElement card = ListRows.Card(floorList);
             foreach (FloorInfo f in floors)
             {
                 int number = f.Number;
-                var button = new Button(() => Session.ChooseFloor(number)) { text = f.Name };
-                button.AddToClassList("button");
-                button.AddToClassList("locate-door");
-                floorList.Add(button);
+                ListRows.Row(card, ListRows.Number(number.ToString(CultureInfo.InvariantCulture)), f.Name, null, () => Session.ChooseFloor(number));
             }
         }
 
@@ -351,6 +381,7 @@ namespace IndoorNavigation.UI.Screens
             doorIntro.text = "Choose the room you're in, or the door you're standing in front of, outside it. You'll then aim at that door.";
             int lastFloor = int.MinValue;
             bool? lastInside = null;
+            VisualElement card = null;
             foreach (DoorInfo door in doors)
             {
                 if (door.Floor != lastFloor || door.Inside != lastInside)
@@ -361,13 +392,11 @@ namespace IndoorNavigation.UI.Screens
                     var heading = new Label(floorName + (door.Inside ? " · in a room" : " · at a door, outside it"));
                     heading.AddToClassList("locate-floor");
                     doorList.Add(heading);
+                    card = ListRows.Card(doorList);
                 }
 
                 string doorKey = door.Key;
-                var button = new Button(() => Session.ChooseDoor(doorKey)) { text = door.DisplayName };
-                button.AddToClassList("button");
-                button.AddToClassList("locate-door");
-                doorList.Add(button);
+                ListRows.Row(card, ListRows.Tile(door.Inside ? "building" : "door"), door.DisplayName, null, () => Session.ChooseDoor(doorKey));
             }
         }
     }

@@ -5,7 +5,7 @@
     <Style src="../Tokens.uss" />
     <ui:VisualElement class="screen set-screen">
         <ui:VisualElement class="row set-header">
-            <ui:Button name="back" tooltip="Back" class="map-control set-back" />
+            <ui:Button name="back" tooltip="Back" class="back-button back-button--surface set-back" />
             <ui:VisualElement class="row card set-card">
                 <ui:VisualElement name="set-icon" class="icon-tile" />
                 <ui:VisualElement class="set-copy">
@@ -19,7 +19,7 @@
         <ui:VisualElement class="sheet set-sheet">
             <ui:Label name="message" class="warning-text" />
             <ui:Label name="note" class="small" />
-            <ui:VisualElement class="row">
+            <ui:VisualElement class="row button-row">
                 <ui:Button name="restart" text="Start over" class="button half-button" />
                 <ui:Button name="confirm" text="Confirm position" class="button button--primary half-button" />
             </ui:VisualElement>

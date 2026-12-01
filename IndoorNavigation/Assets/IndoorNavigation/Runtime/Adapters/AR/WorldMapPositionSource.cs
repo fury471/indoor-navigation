@@ -66,6 +66,8 @@ namespace IndoorNavigation.Adapters.AR
 
         private bool? lastCameraDenied;
         private bool manualOnly;
+        private float nextPermissionCheckAt;
+        private const float PermissionCheckSeconds = 1f;
 
 #if UNITY_IOS && !UNITY_EDITOR
         [DllImport("__Internal")]
@@ -656,12 +658,30 @@ namespace IndoorNavigation.Adapters.AR
 
         private void OnApplicationPause(bool paused)
         {
-            if (!paused) RefreshCameraPermission();
+            if (!paused)
+            {
+                nextPermissionCheckAt = 0f;
+                RefreshCameraPermission();
+            }
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (hasFocus)
+            {
+                nextPermissionCheckAt = 0f;
+                RefreshCameraPermission();
+            }
         }
 
         private void Update()
         {
-            RefreshCameraPermission();
+            float now = Time.realtimeSinceStartup;
+            if (now >= nextPermissionCheckAt)
+            {
+                nextPermissionCheckAt = now + PermissionCheckSeconds;
+                RefreshCameraPermission();
+            }
 
             if (Session == null) return;
             ReportTrackingChanges();

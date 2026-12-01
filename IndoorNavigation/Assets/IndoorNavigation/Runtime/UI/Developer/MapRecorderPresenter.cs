@@ -137,6 +137,13 @@ namespace IndoorNavigation.UI.Developer
             doorSheet = root.Q<VisualElement>("door-sheet");
             doorTitle = root.Q<Label>("door-title");
             doorName = root.Q<TextField>("door-name");
+            ScreenPresenter.ConfigureInput(doorName);
+            doorName.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode != KeyCode.Return && e.keyCode != KeyCode.KeypadEnter) return;
+                ScreenPresenter.DismissKeyboard(root);
+                e.StopPropagation();
+            });
             doorRoom = root.Q<Toggle>("door-room");
             markRow = root.Q<VisualElement>("mark-row");
             saveRow = root.Q<VisualElement>("save-row");
@@ -156,9 +163,12 @@ namespace IndoorNavigation.UI.Developer
             }
 
             refresh = root.schedule.Execute(Render).Every(RefreshMilliseconds);
+            IsOpen = false;
             refresh.Pause();
             ScreenPresenter.SetVisible(root, false);
         }
+
+        public bool IsOpen { get; private set; }
 
         /// <summary>Opens the recorder on a new map with this name and floor.</summary>
         public void OpenNew(string name, int floor)
@@ -185,6 +195,7 @@ namespace IndoorNavigation.UI.Developer
             doorCount = 0;
             editingDoor = null;
             ShowNaming(false);
+            IsOpen = true;
             if (!holdingCover) cover?.Hold(); // the bare camera view, without the screen underneath
             holdingCover = true;
             ScreenPresenter.SetVisible(root, true);
@@ -202,6 +213,7 @@ namespace IndoorNavigation.UI.Developer
                 recording.Cancel();
             }
 
+            IsOpen = false;
             refresh.Pause();
             ScreenPresenter.SetVisible(root, false);
             if (holdingCover) cover?.Release();
@@ -397,6 +409,7 @@ namespace IndoorNavigation.UI.Developer
         /// </summary>
         private void ShowNaming(bool naming)
         {
+            if (!naming) ScreenPresenter.DismissKeyboard(root);
             ScreenPresenter.SetVisible(doorSheet, naming);
             ScreenPresenter.SetVisible(markRow, !naming);
             ScreenPresenter.SetVisible(saveRow, !naming);

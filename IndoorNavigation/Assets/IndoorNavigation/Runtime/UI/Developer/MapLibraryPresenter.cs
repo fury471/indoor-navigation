@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text;
 using IndoorNavigation.Core.Positioning;
 using IndoorNavigation.Core.Session;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace IndoorNavigation.UI.Developer
@@ -83,6 +84,13 @@ namespace IndoorNavigation.UI.Developer
             delete = Find<Button>("maps-delete");
             confirmTitle = Find<Label>("maps-confirm-title");
             nameField = Find<TextField>("maps-name");
+            ScreenPresenter.ConfigureInput(nameField);
+            nameField.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode != KeyCode.Return && e.keyCode != KeyCode.KeypadEnter) return;
+                ScreenPresenter.DismissKeyboard(root);
+                e.StopPropagation();
+            });
             floorValue = Find<Label>("maps-floor");
             formMessage = Find<Label>("maps-form-message");
 

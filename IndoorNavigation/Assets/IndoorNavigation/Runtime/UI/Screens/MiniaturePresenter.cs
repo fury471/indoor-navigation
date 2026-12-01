@@ -31,7 +31,7 @@ namespace IndoorNavigation.UI.Screens
         private float twistSoFar, tiltSoFar, pinchSoFar;
         private bool twisting;
         private const double RebuildMetres = 0.5;
-        private const int MaxPictureSide = 2048;
+        private const int MaxPictureSide = 1280;
         private const float DestinationLabelWidth = 160f;
         private const float LabelHeight = 20f;
 
@@ -92,7 +92,11 @@ namespace IndoorNavigation.UI.Screens
             viewport.RegisterCallback<PointerMoveEvent>(OnPointerMove);
             viewport.RegisterCallback<PointerUpEvent>(e => Release(e.pointerId));
             viewport.RegisterCallback<PointerCancelEvent>(e => Release(e.pointerId));
-            viewport.RegisterCallback<PointerCaptureOutEvent>(e => { pointers.Remove(e.pointerId); ResetTwoFingers(); });
+            viewport.RegisterCallback<PointerCaptureOutEvent>(e =>
+            {
+                if (pointers.Remove(e.pointerId) && pointers.Count == 0) Session.SetViewInteraction(false);
+                ResetTwoFingers();
+            });
             viewport.RegisterCallback<WheelEvent>(e =>
             {
                 view?.Zoom(Mathf.Pow(1.1f, Mathf.Clamp(e.delta.y, -10f, 10f) / 3f));
@@ -155,7 +159,11 @@ namespace IndoorNavigation.UI.Screens
             shown = now;
             if (!now)
             {
-                pointers.Clear();
+                if (pointers.Count > 0)
+                {
+                    pointers.Clear();
+                    Session.SetViewInteraction(false);
+                }
                 ResetTwoFingers();
             }
 
@@ -187,6 +195,7 @@ namespace IndoorNavigation.UI.Screens
                 if (target is Button) return;
             pointers[e.pointerId] = e.position;
             viewport.CapturePointer(e.pointerId);
+            Session.SetViewInteraction(true);
             ResetTwoFingers();
             e.StopPropagation();
         }
@@ -248,8 +257,9 @@ namespace IndoorNavigation.UI.Screens
 
         private void Release(int pointerId)
         {
-            pointers.Remove(pointerId);
+            bool removed = pointers.Remove(pointerId);
             if (viewport.HasPointerCapture(pointerId)) viewport.ReleasePointer(pointerId);
+            if (removed && pointers.Count == 0) Session.SetViewInteraction(false);
             ResetTwoFingers();
         }
 

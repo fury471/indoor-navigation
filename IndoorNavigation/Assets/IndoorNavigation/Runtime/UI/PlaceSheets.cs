@@ -58,6 +58,7 @@ namespace IndoorNavigation.UI
             chips.name = "report-options";
             NavigationPanels.Text(sheet, "Add a note (optional)", "strong").AddToClassList("report-note-label");
             text = new TextField { multiline = true, maxLength = 500 };
+            ScreenPresenter.ConfigureInput(text);
             text.AddToClassList("text-field");
             text.AddToClassList("report-field");
             text.textEdition.placeholder = "For example, what was missing or blocked";
@@ -100,6 +101,7 @@ namespace IndoorNavigation.UI
         {
             if (!IsOpen) return;
             IsOpen = false;
+            ScreenPresenter.DismissKeyboard(overlay);
             ScreenPresenter.SetVisible(overlay, false);
             session.SetViewInteraction(false);
         }
@@ -181,8 +183,9 @@ namespace IndoorNavigation.UI
             var header = new VisualElement();
             header.AddToClassList("place-map-header");
             var back = new Button(session.HidePlacesOnMap) { tooltip = "Back to the list" };
-            back.AddToClassList("map-control");
-            back.Add(new NavigationIcon("back"));
+            back.AddToClassList("back-button");
+            back.AddToClassList("back-button--surface");
+            back.Add(new NavigationIcon("back", NavigationIcon.Ink));
             header.Add(back);
             title = NavigationPanels.Text(header, "", "title");
             overlay.Add(header);

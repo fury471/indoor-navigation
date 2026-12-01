@@ -19,7 +19,7 @@ namespace IndoorNavigation.UI
         public static readonly Color32 White = new Color32(255, 255, 255, 255);
 
         private string kind;
-        private readonly Color32 colour;
+        private Color32 colour;
 
         /// <summary>The drawing to show; changing it repaints (the instruction card's icon follows the next step).</summary>
         public string Kind
@@ -29,6 +29,17 @@ namespace IndoorNavigation.UI
             {
                 if (kind == value) return;
                 kind = value;
+                MarkDirtyRepaint();
+            }
+        }
+
+        public Color32 Colour
+        {
+            get => colour;
+            set
+            {
+                if (colour.r == value.r && colour.g == value.g && colour.b == value.b && colour.a == value.a) return;
+                colour = value;
                 MarkDirtyRepaint();
             }
         }
@@ -88,6 +99,11 @@ namespace IndoorNavigation.UI
                 case "send":
                     Path(p, 12, 19, 12, 5);
                     Path(p, 6, 11, 12, 5, 18, 11);
+                    break;
+                case "sparkle":
+                    Path(p, 12, 3, 14.2f, 9.8f, 21, 12, 14.2f, 14.2f, 12, 21, 9.8f, 14.2f, 3, 12, 9.8f, 9.8f, 12, 3);
+                    Path(p, 19, 3.5f, 19, 7.5f);
+                    Path(p, 17, 5.5f, 21, 5.5f);
                     break;
                 case "question":
                     Circle(p, 12, 12, 9);
@@ -337,6 +353,7 @@ namespace IndoorNavigation.UI
     {
         public static void Decorate(TextField field, string placeholder)
         {
+            ScreenPresenter.ConfigureInput(field);
             field.textEdition.placeholder = placeholder;
             field.AddToClassList("text-field--search");
             var icon = new NavigationIcon("search", NavigationIcon.Muted);
@@ -541,6 +558,7 @@ namespace IndoorNavigation.UI
             for (int i = 0; i < tips.Length; i++) ListRows.Info(card, ListRows.Number((i + 1).ToString()), tips[i], null).AddToClassList("list-row--plain");
             var row = new VisualElement();
             row.AddToClassList("row");
+            row.AddToClassList("button-row");
             footer.Add(row);
             if (!session.CameraDenied)
             {

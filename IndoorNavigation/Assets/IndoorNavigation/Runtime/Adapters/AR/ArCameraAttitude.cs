@@ -12,8 +12,11 @@ namespace IndoorNavigation.Adapters.AR
     /// </summary>
     public sealed class ArCameraAttitude : MonoBehaviour, IDeviceAttitude
     {
+        private const float SampleSeconds = 0.1f;
+
         private Transform cameraTransform;
         private Camera arCameraComponent;
+        private float nextSampleAt;
 
         public event Action<double> PitchChanged;
 
@@ -45,10 +48,11 @@ namespace IndoorNavigation.Adapters.AR
 
         private void Update()
         {
-            if (cameraTransform != null)
-            {
-                PitchChanged?.Invoke(PitchFromForward(cameraTransform.forward));
-            }
+            if (cameraTransform == null) return;
+            float now = Time.realtimeSinceStartup;
+            if (now < nextSampleAt) return;
+            nextSampleAt = now + SampleSeconds;
+            PitchChanged?.Invoke(PitchFromForward(cameraTransform.forward));
         }
     }
 }

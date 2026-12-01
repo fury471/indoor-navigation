@@ -20,7 +20,7 @@
         <ui:VisualElement class="sheet route-sheet">
             <ui:VisualElement class="sheet-handle" />
             <ui:Label name="destination" class="sheet-title sheet-copy" />
-            <ui:VisualElement class="row">
+            <ui:VisualElement class="row button-row">
                 <ui:Button name="reset-view" text="Reset view" class="button half-button" />
                 <ui:Button name="back-to-route" text="Back to route" class="button button--primary half-button" />
             </ui:VisualElement>

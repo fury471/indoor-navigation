@@ -122,9 +122,21 @@ Added beyond the blueprint, at Fury's request:
 - **Screen 5 lists up to three routes**, as map apps do: the chosen one in colour, the others grey with a time tag. Avoid stairs removes every option with stairs.
 - **The labels page** takes items visitors look for and stairs entries.
 
+## Pass 6 (build 27, 1 December 2026)
+
+Device testing of build 26 (`final-008`) on the iPhone 16 Pro surfaced six UX and thermal issues:
+
+| Reported on the iPhone | Root cause | Build 27 refinement |
+|---|---|---|
+| Keyboard and floating `ikdc ✓ ✕` bar stay stuck on screen after tapping a building, place or submit button | `TextField.hideMobileInput` defaulted to `false` (opening Unity's secondary native input bar), and hiding a view or tapping a `Button` did not resign UIKit's first responder | Inline editing (`hideMobileInput = true`), panel-wide trickle-down outside-tap guard (`ScreenPresenter.AttachKeyboardGuard`), automatic blur before hiding focused subtrees (`SetVisible`) or changing screens (`ScreenHost`), and native `INUI_DismissKeyboard()` (`UIApplication sendAction:@selector(resignFirstResponder)`) |
+| Screen 1 and 1b scroll awkwardly inside a cramped bottom slit, slicing button borders | `locate-sheet` kept 8 rigid children above a nested `more-body` `ScrollView` (and `door-list` had a raw 300 px cutoff right above `hide-doors`) | One unified `locate-scroll` container with inner border-safe padding for `1` and `1b` (auto-scrolling when `More ways to find you` opens), and card-styled `ListRows` for floor/door pickers above a hairline-divided sticky action footer |
+| Inconsistent button sizes and indented half-button rows (e.g. `44 pt` `Keep trying…` above `52 pt` `Choose my position…`, `4 px` inset on 2-up rows) | Mixed `52`, `48`, `44` and `56` button rules and uncompensated `4 px` outer margins on `.half-button` | Unified 4-tier control scale across all 17 UXML views: `48 pt` standard action buttons and text fields, `.button-row` negative-gutter flush alignment, `56 pt` list rows, `44 pt` chips/inline controls/header back buttons, and `48×48 pt` map controls |
+| Screen 2 / 2b shows both `Describe what you need instead` and a bottom `Search` button going to the same surface, even when `0` place names match | Both controls called `Session.AskAsync`, the header/footer stayed expanded during typing, and example rows only pasted text | `2` runs example needs in one tap and keeps a clean 1-row `Browse places` / `Choose on map` footer; `2b` collapses the header and hides the footer above the keyboard, separates `Places · go straight to route` from a single on-device smart-search card (`Search for “…”` when 0 names match, `Find matches for “…”` below matched places), and adds a `44×44` clear button |
+| iPhone 16 Pro runs very hot | Uncapped ProMotion frame rate, LiDAR `AROcclusionManager` and 4K `ARCameraBackground` blitting behind opaque 2D screens, full floor-plan re-tessellation in `RouteView` on every `3°` turn, and unthrottled polling | `CompositionRoot` runs 60 fps only when the camera is visible or a touch gesture is active (30 fps on 2D UI and during LLM inference), disables `ARCameraBackground` + 3D culling behind opaque screens while preserving solid-colour clears and 6DoF `ARSession` tracking, enables LiDAR occlusion only when 3D AR overlays show, pauses `ARSession` on `V1`/`V2`/`V3`/`0b`, splits `RouteView` into cached `planLayer` + dynamic `overlayLayer` with batched strokes, caps the 3D miniature to `1280 px` / `2×` MSAA, and throttles sensor/UI timers |
+
 ## Next device check
 
-For build 26, use the checklist in `Docs/device-tests.md`. The list below is pass 2's.
+For build 27, use the checklist in `Docs/device-tests.md`. The list below is pass 2's.
 
 1. Choose IKDC, inspect coverage, locate as usual, and search for Toilet 1.
 2. Preview the route, inspect its text steps and start. Check the first-start tip and the Avoid stairs switch.

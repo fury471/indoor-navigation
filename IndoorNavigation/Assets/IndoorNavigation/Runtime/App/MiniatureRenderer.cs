@@ -132,7 +132,7 @@ namespace IndoorNavigation.App
                 Destroy(texture);
             }
 
-            texture = new RenderTexture(width, height, 24) { name = "Miniature", antiAliasing = 4 };
+            texture = new RenderTexture(width, height, 24) { name = "Miniature", antiAliasing = 2 };
             texture.Create();
             ClearTexture();
             view.targetTexture = texture;

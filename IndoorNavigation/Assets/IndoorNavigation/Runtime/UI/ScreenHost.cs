@@ -59,6 +59,7 @@ namespace IndoorNavigation.UI
             toastLayer.Add(toast);
             app.Add(toastLayer);
             ScreenPresenter.SetVisible(toastLayer, false);
+            ScreenPresenter.AttachKeyboardGuard(app.parent ?? app);
         }
 
         private void RenderToast()
@@ -141,6 +142,7 @@ namespace IndoorNavigation.UI
 
             if (next != current)
             {
+                ScreenPresenter.DismissKeyboard(current?.Root ?? next.Root);
                 if (current != null) ScreenPresenter.SetVisible(current.Root, false);
                 ScreenPresenter.SetVisible(next.Root, true);
                 current = next;

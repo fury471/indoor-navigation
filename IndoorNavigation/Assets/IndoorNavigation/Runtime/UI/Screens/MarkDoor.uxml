@@ -18,7 +18,7 @@
         </ui:VisualElement>
         <ui:VisualElement class="spacer" picking-mode="Ignore" />
         <ui:VisualElement class="sheet mark-sheet">
-            <ui:VisualElement class="row">
+            <ui:VisualElement class="row button-row">
                 <ui:Button name="back" text="Back" class="button mark-button" />
                 <ui:Button name="mark" class="button button--primary mark-button mark-button--wide" />
             </ui:VisualElement>

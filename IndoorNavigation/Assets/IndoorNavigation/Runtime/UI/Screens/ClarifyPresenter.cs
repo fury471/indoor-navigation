@@ -54,11 +54,12 @@ namespace IndoorNavigation.UI.Screens
             cancel = Find<Button>("cancel");
             detailsRow = Find<VisualElement>("details-row");
             details = Find<TextField>("details");
+            ConfigureInput(details);
 
             Button back = Find<Button>("back");
             back.Add(new NavigationIcon("back", NavigationIcon.Ink));
-            back.clicked += Session.CancelSearch;
-            cancel.clicked += Session.CancelSearch;
+            back.clicked += () => { DismissKeyboard(Root); Session.CancelSearch(); };
+            cancel.clicked += () => { DismissKeyboard(Root); Session.CancelSearch(); };
             Find<VisualElement>("question-icon").Add(new NavigationIcon("question", NavigationIcon.Accent));
             Button send = Find<Button>("send");
             send.Add(new NavigationIcon("send", NavigationIcon.White));
@@ -126,7 +127,11 @@ namespace IndoorNavigation.UI.Screens
             for (int i = 0; i < labels.Count; i++)
             {
                 string option = labels[i];
-                Button row = ListRows.Row(options, null, option, null, () => RunAsync(Session.AnswerQuestionAsync(option)));
+                Button row = ListRows.Row(options, null, option, null, () =>
+                {
+                    DismissKeyboard(Root);
+                    RunAsync(Session.AnswerQuestionAsync(option));
+                });
                 if (i == 0) row.AddToClassList("list-row--first");
             }
         }
@@ -136,6 +141,7 @@ namespace IndoorNavigation.UI.Screens
             string text = details.value;
             if (string.IsNullOrWhiteSpace(text)) return;
             details.SetValueWithoutNotify("");
+            DismissKeyboard(Root);
             RunAsync(Session.AnswerQuestionAsync(text));
         }
 

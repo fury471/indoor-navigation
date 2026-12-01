@@ -21,12 +21,14 @@ namespace IndoorNavigation.Adapters.AR
     {
         /// <summary>At most this many dots: enough to show the room is seen, few enough to stay readable.</summary>
         public const int MaxDots = 90;
+        private const float SampleSeconds = 0.1f;
 
         private readonly List<Vector2> points = new List<Vector2>();
         private ARPointCloudManager clouds;
         private XROrigin origin;
         private bool wanted;
         private bool switchedOnHere;
+        private float nextSampleAt;
 
         public void Init(XROrigin xrOrigin, ARPointCloudManager pointClouds)
         {
@@ -55,6 +57,7 @@ namespace IndoorNavigation.Adapters.AR
             }
 
             wanted = value;
+            if (value) nextSampleAt = 0f;
             if (value && !clouds.enabled)
             {
                 clouds.enabled = true;
@@ -71,6 +74,9 @@ namespace IndoorNavigation.Adapters.AR
         private void LateUpdate()
         {
             if (!wanted || clouds == null || origin == null || origin.Camera == null) return;
+            float now = Time.realtimeSinceStartup;
+            if (now < nextSampleAt) return;
+            nextSampleAt = now + SampleSeconds;
             points.Clear();
             Camera camera = origin.Camera;
             int total = 0;

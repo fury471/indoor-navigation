@@ -13,9 +13,9 @@ namespace IndoorNavigation.Adapters.AR
     /// </summary>
     public static class DepthOcclusion
     {
-        public static void Enable(Transform arCamera)
+        public static AROcclusionManager Enable(Transform arCamera)
         {
-            if (arCamera == null) return;
+            if (arCamera == null) return null;
             AROcclusionManager occlusion = arCamera.GetComponent<AROcclusionManager>();
             if (occlusion == null) occlusion = arCamera.gameObject.AddComponent<AROcclusionManager>();
             occlusion.requestedEnvironmentDepthMode = EnvironmentDepthMode.Medium;
@@ -23,7 +23,8 @@ namespace IndoorNavigation.Adapters.AR
             occlusion.requestedOcclusionPreferenceMode = OcclusionPreferenceMode.PreferEnvironmentOcclusion;
             occlusion.requestedHumanStencilMode = HumanSegmentationStencilMode.Disabled;
             occlusion.requestedHumanDepthMode = HumanSegmentationDepthMode.Disabled;
-            occlusion.enabled = true;
+            occlusion.enabled = false;
+            return occlusion;
         }
     }
 }

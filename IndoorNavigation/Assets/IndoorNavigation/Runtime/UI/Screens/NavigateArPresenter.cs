@@ -37,6 +37,7 @@ namespace IndoorNavigation.UI.Screens
         private readonly NavigationPanels panels;
         private readonly Button hold;
         private readonly ScanGuide scan = new ScanGuide();
+        private readonly IVisualElementScheduledItem pinTick;
         private bool pinVisible;
         private string lastPinDestination;
         private int lastPinMetres = int.MinValue;
@@ -62,8 +63,14 @@ namespace IndoorNavigation.UI.Screens
             Find<VisualElement>("ar-pin-icon").Add(icon);
             SetVisible(pinMarker, false);
 
-            // The pin follows the camera every frame; the AR overlay itself updates five times a second.
-            if (pinLookup != null) Root.schedule.Execute(PlacePin).Every(16);
+            // The pin follows the camera only while screen A is visible; paused on all other screens.
+            if (pinLookup != null)
+            {
+                pinTick = Root.schedule.Execute(PlacePin).Every(33);
+                pinTick.Pause();
+                Session.Changed += UpdatePinSchedule;
+                Root.RegisterCallback<GeometryChangedEvent>(_ => UpdatePinSchedule());
+            }
 
             instruction = Find<Label>("instruction");
             instructionDetail = Find<Label>("instruction-detail");
@@ -117,6 +124,30 @@ namespace IndoorNavigation.UI.Screens
                 Session.Venue, Session.Route, Session.UserFloor,
                 lost ? Session.LastKnownPose : Session.Pose,
                 Session.NextNodeIndex, MapOrientation.HeadingUp, Session.CameraFovDegrees, lost, Session.UserFloor);
+            UpdatePinSchedule();
+        }
+
+        private void UpdatePinSchedule()
+        {
+            if (pinTick == null) return;
+            bool active = Session.Screen == ScreenCodes.ArGuidance
+                && Root.style.display.value != DisplayStyle.None
+                && Session.PositionState == PositionState.Found
+                && Session.Destination != null;
+            if (active)
+            {
+                pinTick.Resume();
+                PlacePin();
+            }
+            else
+            {
+                pinTick.Pause();
+                if (pinVisible)
+                {
+                    pinVisible = false;
+                    SetVisible(pinMarker, false);
+                }
+            }
         }
 
         /// <summary>

@@ -59,6 +59,9 @@ namespace IndoorNavigation.App
 
         /// <summary>The AR overlay is updated this often, not every frame.</summary>
         private const float OverlaySeconds = 0.2f;
+        private const int CameraOrTouchFps = 60;
+        private const int StandardUiFps = 30;
+        private static readonly Color OpaqueClearColour = new Color32(0xEE, 0xF0, 0xF2, 0xFF);
 
         [SerializeField] private RunConfig config;
         [SerializeField] private UIDocument document;
@@ -84,6 +87,17 @@ namespace IndoorNavigation.App
         private AppSession session;
         private AreaMapStore mapStore;
         private WorldMapPositionSource realPositionSource;
+        private ARSession arSessionComponent;
+        private Camera mainArCamera;
+        private ARCameraBackground cameraBackground;
+        private AROcclusionManager occlusionManager;
+        private CameraClearFlags savedClearFlags;
+        private Color savedBackgroundColour;
+        private int savedCullingMask;
+        private bool cameraRenderingSuspended;
+        private int appliedTargetFps;
+        private MapLibraryPresenter mapLibraryPresenter;
+        private MapRecorderPresenter mapRecorderPresenter;
         private IosAltimeter altimeterSource;
         private Action<string> altimeterDiagnostic;
         private ArRouteOverlay overlay;
@@ -94,6 +108,8 @@ namespace IndoorNavigation.App
         private void Start()
         {
             Debug.Log("[IndoorNavigation] Composition root started");
+            QualitySettings.vSyncCount = 0;
+            SetTargetFrameRate(StandardUiFps);
             if (config == null || document == null)
             {
                 Debug.LogError("[IndoorNavigation] Set RunConfig and UIDocument on CompositionRoot in the Inspector.");
@@ -123,7 +139,8 @@ namespace IndoorNavigation.App
             IPositionSource position;
             if (config.position == PortVersion.Real && onPhone)
             {
-                ARSession arSessionComponent = RequireArReferences();
+                arSessionComponent = RequireArReferences();
+                CacheCameraComponents();
                 mapStore = new AreaMapStore(Path.Combine(Application.persistentDataPath, "WorldMaps"));
                 realPosition = gameObject.AddComponent<WorldMapPositionSource>();
                 realPosition.Init(arSessionComponent, xrOrigin, arCamera, raycastManager, planeManager, mapStore, AreaById, PackageAreas);
@@ -137,10 +154,11 @@ namespace IndoorNavigation.App
                 realPositionSource = realPosition;
                 overlay = gameObject.AddComponent<ArRouteOverlay>();
                 overlay.Init(xrOrigin, routeMaterial);
-                DepthOcclusion.Enable(arCamera); // real walls hide the AR route (decision record 12)
+                occlusionManager = DepthOcclusion.Enable(arCamera); // switched on only when 3D AR content is visible (decision record 12)
             }
             else
             {
+                CacheCameraComponents();
                 if (config.position == PortVersion.Real) editorFallbacks.Add("position");
                 bool ikdc = IsIkdc(packageFolder);
                 placeholderPosition = new PlaceholderPositionSource(ikdc ? IkdcStartPose : SampleStartPose, ikdc ? IkdcDoors : SampleDoors);
@@ -243,6 +261,8 @@ namespace IndoorNavigation.App
                 var cover = new AppCover(root.Q<VisualElement>("app"));
                 MapRecorderPresenter recorderPresenter = recording == null ? null : new MapRecorderPresenter(recorderElement, recording, session, cover);
                 MapLibraryPresenter maps = recording == null ? null : new MapLibraryPresenter(libraryElement, recording, recorderPresenter, session, cover);
+                mapRecorderPresenter = recorderPresenter;
+                mapLibraryPresenter = maps;
                 Func<string> positionStatus = realPosition == null ? (Func<string>)null : () => realPosition.Status + "\nOn-device model: " + onDeviceModel;
                 Func<string> checkPoint = realPosition == null ? (Func<string>)null : realPosition.LogCheckPoint;
                 var actions = new DeveloperActions(session, placeholderRepository, placeholderPosition, placeholderAttitude, placeholderSearch);
@@ -283,16 +303,18 @@ namespace IndoorNavigation.App
 
         private void LateUpdate()
         {
-            if (overlay == null || session == null) return;
+            if (session == null) return;
+            UpdatePowerAndCameraState();
+            if (overlay == null) return;
             // Always show the corner just marked, including the first half of a door. No saved
             // alignment or developer toggle is needed. LateUpdate follows AR trackable updates.
             // Build 22: ARKit looks for walls only while the route is followed, and never while recording.
             bool recording = mapRecorder != null && (mapRecorder.IsRecording || mapRecorder.IsTesting);
-            realPositionSource.WantsWalls = !recording && session.State == SessionState.Navigating;
+            realPositionSource.WantsWalls = !recording && !session.CameraDenied && !session.AwaitingFloorChange && session.State == SessionState.Navigating;
             // Build 24: the dots only while the room is being matched on screen 1, or the position is uncertain in AR (F2).
             bool matching = session.Screen == ScreenCodes.Locate && !session.CameraDenied && session.TryingMap
                 && !session.ChoosingFloor && session.LocateHint != LocateHint.UseDoor;
-            bool uncertainInAr = session.Screen == ScreenCodes.ArGuidance && session.PositionState != PositionState.Found;
+            bool uncertainInAr = session.Screen == ScreenCodes.ArGuidance && !session.CameraDenied && session.PositionState != PositionState.Found;
             featurePoints?.Want(!recording && (matching || uncertainInAr), recording);
 
             if (mapRecorder != null && mapRecorder.IsRecording)
@@ -384,6 +406,84 @@ namespace IndoorNavigation.App
                     PlayerPrefs.Save();
                 }
             }
+
+            UpdatePowerAndCameraState();
+        }
+
+        private void CacheCameraComponents()
+        {
+            mainArCamera = arCamera != null ? arCamera.GetComponent<Camera>() : Camera.main;
+            if (mainArCamera == null) return;
+            savedClearFlags = mainArCamera.clearFlags;
+            savedBackgroundColour = mainArCamera.backgroundColor;
+            savedCullingMask = mainArCamera.cullingMask & ~(1 << MiniatureRenderer.Layer);
+            mainArCamera.cullingMask = savedCullingMask;
+            cameraBackground = mainArCamera.GetComponent<ARCameraBackground>();
+        }
+
+        private void SetTargetFrameRate(int fps)
+        {
+            if (appliedTargetFps == fps) return;
+            appliedTargetFps = fps;
+            Application.targetFrameRate = fps;
+        }
+
+        /// <summary>
+        /// Thermal & battery budget:
+        /// - 60 fps only while the live camera feed is shown or a map/3D gesture is in flight; 30 fps on
+        ///   static 2D UI and while on-device smart search runs.
+        /// - Behind opaque screens, skips the 4K ARCameraBackground video/depth blit and 3D culling while
+        ///   keeping the Camera's solid clear (for UI Toolkit) and ARSession 6DoF tracking alive.
+        /// - LiDAR environment depth (AROcclusionManager) runs only when 3D AR geometry is visible.
+        /// - ARSession itself pauses when back on V1/V2/V3 or when camera access is off (0b).
+        /// </summary>
+        private void UpdatePowerAndCameraState()
+        {
+            if (session == null) return;
+            bool recorderOpen = mapRecorderPresenter != null && mapRecorderPresenter.IsOpen;
+            bool libraryOpen = mapLibraryPresenter != null && mapLibraryPresenter.IsOpen;
+            string screen = session.Screen;
+
+            bool needsArSession = recorderOpen || libraryOpen
+                || (!session.CameraDenied && session.State != SessionState.ChoosingBuilding && session.State != SessionState.GettingData);
+            if (arSessionComponent != null && arSession != null && arSession.activeSelf && arSessionComponent.enabled != needsArSession)
+            {
+                arSessionComponent.enabled = needsArSession;
+            }
+
+            bool cameraVisible = recorderOpen || (!libraryOpen && !session.CameraDenied
+                && (screen == ScreenCodes.Locate || screen == ScreenCodes.MarkDoor || screen == ScreenCodes.ArGuidance));
+
+            bool needsDepth = cameraVisible && (recorderOpen || screen == ScreenCodes.ArGuidance || showDoorsInAr);
+            if (occlusionManager != null && occlusionManager.enabled != needsDepth)
+            {
+                occlusionManager.enabled = needsDepth;
+            }
+
+            if (mainArCamera != null)
+            {
+                bool suspendCameraPass = !cameraVisible;
+                if (suspendCameraPass != cameraRenderingSuspended)
+                {
+                    cameraRenderingSuspended = suspendCameraPass;
+                    if (cameraBackground != null) cameraBackground.enabled = !suspendCameraPass;
+                    if (suspendCameraPass)
+                    {
+                        mainArCamera.cullingMask = 0;
+                        mainArCamera.clearFlags = CameraClearFlags.SolidColor;
+                        mainArCamera.backgroundColor = OpaqueClearColour;
+                    }
+                    else
+                    {
+                        savedCullingMask &= ~(1 << MiniatureRenderer.Layer);
+                        mainArCamera.cullingMask = savedCullingMask;
+                        mainArCamera.clearFlags = savedClearFlags;
+                        mainArCamera.backgroundColor = savedBackgroundColour;
+                    }
+                }
+            }
+
+            SetTargetFrameRate(cameraVisible || session.View.Interacting ? CameraOrTouchFps : StandardUiFps);
         }
 
         private static VisualElement ScreenElement(VisualElement root, string code) => root.Q<VisualElement>("screen-" + code);

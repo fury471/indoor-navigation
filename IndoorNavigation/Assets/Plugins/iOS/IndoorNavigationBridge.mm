@@ -6,6 +6,8 @@
 // status directly without triggering an early permission prompt before screen 1.
 
 #import <AVFoundation/AVFoundation.h>
+#import <UIKit/UIKit.h>
+#import <dispatch/dispatch.h>
 
 extern "C"
 {
@@ -18,5 +20,19 @@ extern "C"
     int INCamera_AuthorizationStatus()
     {
         return (int)[AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo];
+    }
+
+    // Resigns UIKit first responder across all windows so the software keyboard and any mobile input
+    // accessory bar close immediately when a UI Toolkit view hides or submits a TextField.
+    void INUI_DismissKeyboard()
+    {
+        void (^dismiss)(void) = ^{
+            [[UIApplication sharedApplication] sendAction:@selector(resignFirstResponder)
+                                                       to:nil
+                                                     from:nil
+                                                 forEvent:nil];
+        };
+        if ([NSThread isMainThread]) dismiss();
+        else dispatch_async(dispatch_get_main_queue(), dismiss);
     }
 }
