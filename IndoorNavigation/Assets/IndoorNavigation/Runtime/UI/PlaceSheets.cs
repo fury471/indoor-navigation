@@ -169,6 +169,7 @@ namespace IndoorNavigation.UI
         private readonly Button details;
         private readonly List<Button> stripCards = new List<Button>();
         private string stripKey;
+        private IVisualElementScheduledItem stripScroll;
         private bool detailsOpen;
 
         public PlaceMap(VisualElement root, AppSession session, ReportSheet report)
@@ -275,6 +276,7 @@ namespace IndoorNavigation.UI
             if (key.ToString() == stripKey) return;
             stripKey = key.ToString();
 
+            stripScroll?.Pause(); // a scroll waiting for the old cards would aim at a card no longer in the strip
             strip.Clear();
             stripCards.Clear();
             Button chosen = null;
@@ -317,7 +319,14 @@ namespace IndoorNavigation.UI
             }
 
             SizeCards();
-            if (chosen != null) strip.schedule.Execute(() => strip.ScrollTo(chosen)).StartingIn(30);
+            // After layout, so the card has its place; skipped if a newer choice rebuilt the strip meanwhile.
+            if (chosen != null)
+            {
+                stripScroll = strip.schedule.Execute(() =>
+                {
+                    if (chosen.parent == strip.contentContainer) strip.ScrollTo(chosen);
+                }).StartingIn(30);
+            }
         }
 
         /// <summary>
