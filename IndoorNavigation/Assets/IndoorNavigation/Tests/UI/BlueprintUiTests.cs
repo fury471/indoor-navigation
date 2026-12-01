@@ -2,12 +2,17 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using IndoorNavigation.Adapters;
 using IndoorNavigation.Adapters.Placeholders;
 using IndoorNavigation.App;
 using IndoorNavigation.Core.Ports;
+using IndoorNavigation.Core.Positioning;
 using IndoorNavigation.Core.Session;
+using IndoorNavigation.Core.Venue;
 using IndoorNavigation.UI;
+using IndoorNavigation.UI.Developer;
 using IndoorNavigation.UI.Screens;
 using NUnit.Framework;
 using UnityEditor;
@@ -20,11 +25,12 @@ using SessionState = IndoorNavigation.Core.Session.SessionState;
 
 namespace IndoorNavigation.Tests.UI
 {
-    /// <summary>Exercise real UXML/presenter bindings and render the visitor flow at two phone sizes.</summary>
+    /// <summary>Exercise real UXML/presenter bindings and capture the visitor flow at phone sizes.</summary>
     public sealed class BlueprintUiTests
     {
         private const string Ui = "Assets/IndoorNavigation/Runtime/UI/";
         private const string Output = "Library/BlueprintReview";
+        private readonly ScreenGallery gallery = new ScreenGallery(Output);
         private sealed class Log : ISessionLog { public void Append(LogRecord record) { } }
         private sealed class Clock : IClock
         {
@@ -36,12 +42,53 @@ namespace IndoorNavigation.Tests.UI
             public void Report(double degrees) => PitchChanged?.Invoke(degrees);
         }
 
+        // Hold the loading state until the screenshot has rendered, even on a slow editor.
+        private sealed class SearchFixture : IPlaceSearch
+        {
+            private readonly PlaceholderPlaceSearch search;
+            public SearchFixture(Func<VenuePackage> venue) => search = new PlaceholderPlaceSearch(venue);
+            public TaskCompletionSource<bool> PauseNext { get; set; }
+            public SearchAnswerKind? NextAnswer { set => search.NextAnswer = value; }
+
+            public async Task<SearchAnswer> SearchAsync(SearchRequest request, CancellationToken cancel)
+            {
+                var pause = PauseNext;
+                PauseNext = null;
+                if (pause != null) await pause.Task;
+                return await search.SearchAsync(request, cancel);
+            }
+        }
+
+        private sealed class RepositoryFixture : IVenueRepository
+        {
+            public RepositoryFixture(string folder) => Repository = new PlaceholderVenueRepository(folder);
+            public TaskCompletionSource<bool> PauseFirstInstall { get; } = new TaskCompletionSource<bool>();
+            public PlaceholderVenueRepository Repository { get; }
+            private bool firstInstall = true;
+
+            public string InstalledVersion(string venueId) => Repository.InstalledVersion(venueId);
+            public Task<VenuePackage> LoadAsync(string venueId, CancellationToken cancel) => Repository.LoadAsync(venueId, cancel);
+
+            public async Task InstallAsync(VenueManifest manifest, IProgress<double> progress, CancellationToken cancel)
+            {
+                if (firstInstall)
+                {
+                    firstInstall = false;
+                    progress.Report(0.35);
+                    await PauseFirstInstall.Task;
+                    throw new IOException("The connection dropped. Nothing on your phone was changed.");
+                }
+
+                await Repository.InstallAsync(manifest, progress, cancel);
+            }
+        }
+
         [UnityTest]
         public IEnumerator VisitorFlow_BindsControlsAndFitsPhoneScreens()
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             yield return new EnterPlayMode();
-            Directory.CreateDirectory(Output);
+            gallery.Begin();
             var sizes = new List<Vector2Int> { new Vector2Int(390, 844), new Vector2Int(375, 667) };
             if (File.Exists(Path.Combine(Application.streamingAssetsPath, "IKDC", "manifest.json"))) sizes.Add(new Vector2Int(402, 874));
             foreach (Vector2Int size in sizes)
@@ -61,14 +108,18 @@ namespace IndoorNavigation.Tests.UI
                 VisualElement root = document.rootVisualElement;
                 bool realPlan = size.x == 402;
                 string folder = Path.Combine(Application.streamingAssetsPath, realPlan ? "IKDC" : "SamplePackage");
-                var position = new PlaceholderPositionSource(realPlan ? new PlanPose(1, 42.94, 61.96, 0) : new PlanPose(1, 11.9, 15, 0));
+                var door = realPlan
+                    ? new DoorInfo("d1", "inside-vrlab", 1, "VR lab", 39.956, 60.812, 39.932, 63.1, leadsToRoom: true)
+                    : new DoorInfo("d1", "area-1", 1, "VR lab", 11.45, 14, 12.35, 14, leadsToRoom: true);
+                var position = new PlaceholderPositionSource(realPlan ? new PlanPose(1, 42.94, 61.96, 0) : new PlanPose(1, 11.9, 15, 0), new[] { door });
                 var attitude = new Attitude();
                 var clock = new Clock();
                 // The search reads the loaded package, as in the app (CompositionRoot), so IKDC's own places
                 // are found; the sample package keeps the canned answers.
                 AppSession session = null;
-                var search = new PlaceholderPlaceSearch(() => session?.Venue);
-                session = new AppSession(new PlaceholderVenueDirectory(folder), new PlaceholderVenueRepository(folder), position,
+                var search = new SearchFixture(() => session?.Venue);
+                var repository = new RepositoryFixture(folder);
+                session = new AppSession(new PlaceholderVenueDirectory(folder), repository, position,
                     search, attitude, new Log(), clock, new StudySettings());
                 var host = new ScreenHost(session);
                 VisualElement Screen(string code) => root.Q("screen-" + code);
@@ -97,15 +148,39 @@ namespace IndoorNavigation.Tests.UI
                 while (!loading.IsCompleted) yield return null;
                 loading.GetAwaiter().GetResult();
                 host.Refresh();
+                var developerActions = new DeveloperActions(session, repository.Repository, position, null, null);
+                var developerPanel = new DeveloperPanelPresenter(root.Q("developer-panel"), root.Q("developer-hotspot"), session, developerActions);
                 yield return Capture(root, target, size, "buildings");
+                var buildingQuery = Screen("V1").Q<TextField>("query");
+                buildingQuery.value = "Unmapped building";
+                yield return Capture(root, target, size, "buildings-no-match");
+                buildingQuery.value = "";
                 Click(Screen("V1").Q<ScrollView>("venue-list").Q<Button>());
                 yield return Capture(root, target, size, "building-details");
                 loading = session.DownloadAsync(session.Venues[0].Id);
+                while (session.DownloadProgress < 0.35 && !loading.IsCompleted) yield return null;
+                try
+                {
+                    Assert.AreEqual(DownloadStage.Downloading, session.DownloadStage);
+                    yield return Capture(root, target, size, "download-progress");
+                }
+                finally
+                {
+                    repository.PauseFirstInstall.TrySetResult(true);
+                }
+                while (!loading.IsCompleted) yield return null;
+                loading.GetAwaiter().GetResult();
+                Assert.IsNotNull(session.DownloadError);
+                yield return Capture(root, target, size, "download-failed");
+                loading = session.RetryDownloadAsync();
                 while (!loading.IsCompleted) yield return null;
                 loading.GetAwaiter().GetResult();
                 VisualElement locate = Screen("1");
                 Assert.IsTrue(session.ChoosingFloor);
                 yield return Capture(root, target, size, "locate-floor");
+                position.CameraDenied = true;
+                yield return Capture(root, target, size, "camera-access-off");
+                position.CameraDenied = false;
                 Assert.IsFalse(Visible(locate.Q("more")), "Nothing to fold while the floor is asked.");
                 Click(locate.Q<Button>("set-on-map"));
                 Assert.AreEqual("1c", session.Screen);
@@ -123,6 +198,12 @@ namespace IndoorNavigation.Tests.UI
                 yield return Capture(root, target, size, "locate-more");
                 Click(locate.Q<Button>("show-doors"));
                 yield return Capture(root, target, size, "locate-doors");
+                session.ChooseDoor(door.Key);
+                Assert.AreEqual("1b", session.Screen);
+                yield return Capture(root, target, size, "mark-door");
+                session.CancelDoorFix();
+                session.RetryLocating();
+                session.ShowDoors();
                 if (Visible(locate.Q<Button>("hide-doors")))
                 {
                     Assert.AreEqual(
@@ -169,11 +250,36 @@ namespace IndoorNavigation.Tests.UI
                 Assert.Greater(Screen("2").Q("typed-places").childCount, 0);
                 Assert.IsTrue(Visible(Screen("2").Q("smart-search")), "Smart search stays available below named places.");
                 yield return Capture(root, target, size, "typing");
-                var asking = session.AskAsync(realPlan ? "toilet" : "printer");
+                search.NextAnswer = SearchAnswerKind.NoMatch;
+                var asking = session.AskAsync("Where can I get lunch?");
+                while (!asking.IsCompleted) yield return null;
+                asking.GetAwaiter().GetResult();
+                yield return Capture(root, target, size, "no-search-results");
+                session.EditSearch();
+                search.NextAnswer = SearchAnswerKind.Question;
+                var pauseSearch = new TaskCompletionSource<bool>();
+                search.PauseNext = pauseSearch;
+                asking = session.AskAsync(realPlan ? "toilet" : "I need a charger");
+                try
+                {
+                    Assert.IsTrue(session.Searching);
+                    yield return Capture(root, target, size, "finding-matches");
+                }
+                finally
+                {
+                    pauseSearch.TrySetResult(true);
+                }
+                while (!asking.IsCompleted) yield return null;
+                asking.GetAwaiter().GetResult();
+                Assert.AreEqual(SearchAnswerKind.Question, session.Answer.Kind);
+                yield return Capture(root, target, size, "clarifying-question");
+                session.CancelSearch();
+                asking = session.AskAsync(realPlan ? "toilet" : "printer");
                 while (!asking.IsCompleted) yield return null;
                 asking.GetAwaiter().GetResult();
                 Assert.AreEqual(SessionState.ChoosingPlace, session.State, "The search finds places, so 4d is always rendered.");
                 Assert.Greater(session.Suggestions.Count, 0);
+                yield return Capture(root, target, size, "suggestions-list");
 
                 // 4d (build 24): numbered pins and cards; a tap on a card chooses it, a second opens 5.
                 session.ShowPlacesOnMap();
@@ -201,6 +307,15 @@ namespace IndoorNavigation.Tests.UI
                 session.HidePlacesOnMap();
                 session.EditSearch();
                 Assert.AreEqual("2", session.Screen);
+                if (!realPlan)
+                {
+                    session.PickNamedPlace("colour-printer");
+                    session.SetAvoidStairs(true);
+                    Assert.IsNull(session.Route, "The studio's entrance has a step.");
+                    yield return Capture(root, target, size, "no-step-free-route");
+                    session.SetAvoidStairs(false);
+                    session.BackFromPreview();
+                }
                 session.PickNamedPlace(realPlan ? "toilet-1" : "cable-drawer");
                 yield return Capture(root, target, size, "preview");
                 Click(Screen("5").Q<Button>("show-3d"));
@@ -218,8 +333,27 @@ namespace IndoorNavigation.Tests.UI
                 Click(Screen("5").Q<Button>("steps"));
                 yield return Capture(root, target, size, "steps");
                 CloseDialog(Screen("5"));
-                session.StartRoute();
+                const string tipKey = "IndoorNavigation.RouteTipSeen";
+                bool hadTip = PlayerPrefs.HasKey(tipKey);
+                int previousTip = PlayerPrefs.GetInt(tipKey);
+                try
+                {
+                    PlayerPrefs.DeleteKey(tipKey);
+                    Click(Screen("5").Q<Button>("start"));
+                    Assert.IsTrue(Visible(Screen("5").Q("first-tip")));
+                    yield return Capture(root, target, size, "first-route-tip");
+                    Click(Screen("5").Q<Button>("got-it"));
+                }
+                finally
+                {
+                    if (hadTip) PlayerPrefs.SetInt(tipKey, previousTip);
+                    else PlayerPrefs.DeleteKey(tipKey);
+                    PlayerPrefs.Save();
+                }
                 yield return Capture(root, target, size, "map");
+                Click(Screen("B").Q<Button>("details"));
+                yield return Capture(root, target, size, "destination-details");
+                CloseDialog(Screen("B"));
                 Click(Screen("B").Q<Button>("floors"));
                 yield return Capture(root, target, size, "floor-picker");
                 CloseDialog(Screen("B"));
@@ -246,6 +380,12 @@ namespace IndoorNavigation.Tests.UI
                 Click(Screen("A").Q<Button>("minimap-button"));
                 Assert.AreEqual("B", session.Screen);
                 Assert.IsTrue(session.View.HoldView);
+                if (!realPlan)
+                {
+                    developerActions.Arrive();
+                    Assert.IsTrue(session.AwaitingFloorChange);
+                    yield return Capture(root, target, size, "confirm-floor-change");
+                }
                 Click(Screen("B").Q<Button>("end-route"));
                 yield return Capture(root, target, size, "end-route");
                 Click(Screen("B").Q<Button>("end"));
@@ -259,6 +399,9 @@ namespace IndoorNavigation.Tests.UI
                 }
                 Assert.AreEqual(SessionState.Arrived, session.State);
                 yield return Capture(root, target, size, "arrived");
+                developerPanel.Open();
+                yield return Capture(root, target, size, "developer-panel");
+                developerPanel.Close();
                 Object.Destroy(go);
                 Object.Destroy(miniatureObject);
                 Object.Destroy(settings);
@@ -266,6 +409,7 @@ namespace IndoorNavigation.Tests.UI
                 Object.Destroy(target);
                 yield return null;
             }
+            gallery.Publish();
             yield return new ExitPlayMode();
         }
 
@@ -286,7 +430,7 @@ namespace IndoorNavigation.Tests.UI
             Click(done);
         }
 
-        private static IEnumerator Capture(VisualElement root, RenderTexture target, Vector2Int size, string name)
+        private IEnumerator Capture(VisualElement root, RenderTexture target, Vector2Int size, string name)
         {
             for (int frame = 0; frame < 8; frame++) yield return null;
             root.Query<Button>().ForEach(button =>
@@ -315,7 +459,7 @@ namespace IndoorNavigation.Tests.UI
             var png = new Texture2D(size.x, size.y, TextureFormat.RGB24, false);
             png.ReadPixels(new Rect(0, 0, size.x, size.y), 0, 0);
             png.Apply();
-            File.WriteAllBytes(Path.Combine(Output, name + "-" + size.x + ".png"), png.EncodeToPNG());
+            gallery.Add(name, size, png.EncodeToPNG());
             Object.Destroy(png);
             RenderTexture.active = previous;
         }

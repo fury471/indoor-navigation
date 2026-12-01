@@ -19,13 +19,15 @@
                 <ui:Button name="recentre" tooltip="Recentre on my floor" class="map-control" />
             </ui:VisualElement>
         </ui:VisualElement>
-        <ui:VisualElement class="sheet route-sheet">
+        <ui:VisualElement class="sheet route-sheet preview-sheet">
             <ui:VisualElement class="sheet-handle" />
             <ui:VisualElement name="summary-row" class="row summary-row">
                 <ui:Label name="summary" class="route-summary" />
                 <ui:Label name="summary-detail" class="small summary-detail" />
             </ui:VisualElement>
-            <ui:VisualElement name="routes" class="route-choices" />
+            <ui:ScrollView name="routes-scroll" class="route-choices-scroll" horizontal-scroller-visibility="Hidden">
+                <ui:VisualElement name="routes" class="route-choices" />
+            </ui:ScrollView>
             <ui:VisualElement name="no-route" class="row warning">
                 <ui:VisualElement name="no-route-icon" class="icon-tile icon-tile--warning" />
                 <ui:VisualElement class="instruction-copy">

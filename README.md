@@ -55,6 +55,13 @@ Then:
 
 The Editor can't record or load world maps; that needs the iPhone. Everything in `Runtime/Core` runs and is tested without a phone.
 
+## Review the UI without an iPhone build
+
+- **Review screen layouts in bulk.** In Unity, choose **Tools → Indoor Navigation → Capture Screen Gallery**. This runs the UI capture test. When Unity returns to Edit Mode, choose **Tools → Indoor Navigation → Open Screen Gallery**. The gallery links to the captured states and shows the phone sizes side by side. Run capture again after editing the UI. The HTML and PNGs are local under `Library/BlueprintReview`.
+- **Try interactions live.** Open `App.unity`, choose **Window → General → Device Simulator**, select an iPhone, and press Play. Use the Game view for the keyboard shortcuts above. The developer panel also exposes the simulated controls.
+
+The gallery uses the bundled sample building and includes an IKDC column when the local IKDC package is installed. Real AR tracking, the camera feed, and iOS system UI still need an iPhone.
+
 ## Building for the iPhone
 
 No local Mac is required: Unity exports an Xcode project on Windows, GitHub Actions builds an unsigned IPA on a macOS runner, and Sideloadly signs and installs it. The workflow defaults to `macos-26` (Apple Silicon) and builds with its newest Xcode, which must be 26 or newer because the on-device language model needs the iOS 26 SDK (build 25); `macos-26-intel` and the `macos-15` images remain selectable. See `Docs/ios-build-runners.md` for compatibility checks and switching a queued run.

@@ -1526,6 +1526,8 @@ Button.locate-chip:active { background-color: var(--accent-soft); }
 /* Build 26 · route options on screen 5 (as map apps list alternative routes): one row each, the chosen one
    outlined in the route colour; tapping a row or the grey line on the map chooses it. */
 .route-choices { flex-shrink: 0; margin: 0 0 10px 0; }
+.preview-sheet { flex-shrink: 1; min-height: 0; }
+.preview-sheet > .route-choices-scroll { flex-shrink: 1; min-height: 52px; }
 .route-choice { flex-direction: row; align-items: center; flex-shrink: 0; min-height: 56px; margin: 0 0 6px 0; padding: 8px 12px; border-width: 1px; border-color: var(--border); border-radius: 16px; background-color: var(--surface); -unity-text-align: middle-left; white-space: normal; }
 .route-choice--on { border-width: 2px; border-color: var(--accent); background-color: var(--accent-soft); }
 .route-choice > .icon-tile { width: 36px; height: 36px; border-radius: 10px; margin-right: 10px; }

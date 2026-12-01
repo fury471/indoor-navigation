@@ -32,6 +32,7 @@ namespace IndoorNavigation.UI.Screens
         private readonly NavigationPanels panels;
         private readonly VisualElement firstTip;
         private bool firstTipOpen;
+        private readonly ScrollView routesScroll;
         private readonly VisualElement routesList;
         private readonly List<Route> routeLines = new List<Route>();
         private IReadOnlyList<RouteChoice> builtRoutes;
@@ -45,6 +46,7 @@ namespace IndoorNavigation.UI.Screens
             summary = Find<Label>("summary");
             summaryDetail = Find<Label>("summary-detail");
             summaryRow = Find<VisualElement>("summary-row");
+            routesScroll = Find<ScrollView>("routes-scroll");
             routesList = Find<VisualElement>("routes");
             avoidStairs = Find<Toggle>("avoid-stairs");
             avoidDetail = Find<Label>("avoid-detail");
@@ -132,7 +134,7 @@ namespace IndoorNavigation.UI.Screens
             stepsDetail.text = hasRoute ? steps + (steps == 1 ? " step" : " steps") + ", from here to " + Session.Destination.Name : "No route to describe";
             bool choosing = hasRoute && Session.Routes.Count > 1;
             SetVisible(summaryRow, hasRoute && !choosing);
-            SetVisible(routesList, choosing);
+            SetVisible(routesScroll, choosing);
             BuildRoutes(choosing);
             bool offerStepFree = !hasRoute && Session.AvoidStairs;
             SetVisible(start, !offerStepFree);
