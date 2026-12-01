@@ -64,8 +64,12 @@ namespace IndoorNavigation.Tests.UI
                 var position = new PlaceholderPositionSource(realPlan ? new PlanPose(1, 42.94, 61.96, 0) : new PlanPose(1, 11.9, 15, 0));
                 var attitude = new Attitude();
                 var clock = new Clock();
-                var session = new AppSession(new PlaceholderVenueDirectory(folder), new PlaceholderVenueRepository(folder), position,
-                    new PlaceholderPlaceSearch(), attitude, new Log(), clock, new StudySettings());
+                // The search reads the loaded package, as in the app (CompositionRoot), so IKDC's own places
+                // are found; the sample package keeps the canned answers.
+                AppSession session = null;
+                var search = new PlaceholderPlaceSearch(() => session?.Venue);
+                session = new AppSession(new PlaceholderVenueDirectory(folder), new PlaceholderVenueRepository(folder), position,
+                    search, attitude, new Log(), clock, new StudySettings());
                 var host = new ScreenHost(session);
                 VisualElement Screen(string code) => root.Q("screen-" + code);
                 host.Add("V1", new BuildingSearchPresenter(Screen("V1"), session));
@@ -148,19 +152,27 @@ namespace IndoorNavigation.Tests.UI
                 var asking = session.AskAsync(realPlan ? "toilet" : "printer");
                 while (!asking.IsCompleted) yield return null;
                 asking.GetAwaiter().GetResult();
-                if (session.State == SessionState.ChoosingPlace && session.Suggestions.Count > 0)
+                Assert.AreEqual(SessionState.ChoosingPlace, session.State, "The search finds places, so 4d is always rendered.");
+                Assert.Greater(session.Suggestions.Count, 0);
+
+                // 4d (build 24): numbered pins and cards; a tap on a card chooses it, a second opens 5.
+                session.ShowPlacesOnMap();
+                yield return null;
+                ScrollView strip = Screen("4").Q<ScrollView>("place-strip");
+                Assert.IsTrue(Visible(strip));
+                Assert.Greater(strip.contentContainer.childCount, 0, "A card per suggested place on the map.");
+                Assert.AreEqual(1, ChosenCards(strip).Count, "One place is chosen at the start, its card teal.");
+                yield return Capture(root, target, size, "suggestions-map");
+                if (strip.contentContainer.childCount > 1)
                 {
-                    // 4d (build 24): numbered pins and cards; a tap on a card chooses it, a second opens 5.
-                    session.ShowPlacesOnMap();
-                    ScrollView strip = Screen("4").Q<ScrollView>("place-strip");
-                    Assert.IsTrue(Visible(strip));
-                    Assert.Greater(strip.contentContainer.childCount, 0, "A card per suggested place on the map.");
-                    yield return Capture(root, target, size, "suggestions-map");
-                    session.HidePlacesOnMap();
+                    int other = ChosenCards(strip)[0] == 0 ? 1 : 0;
+                    Click((Button)strip.contentContainer[other]);
+                    CollectionAssert.AreEqual(new[] { other }, ChosenCards(strip), "A tap on another card chooses it instead.");
+                    Assert.AreEqual("4", session.Screen, "The first tap only chooses; the route preview needs a second.");
                 }
 
-                if (session.State == SessionState.Clarifying) session.CancelSearch();
-                else if (session.Screen != "2") session.EditSearch();
+                session.HidePlacesOnMap();
+                session.EditSearch();
                 Assert.AreEqual("2", session.Screen);
                 session.ChoosePlaceOnMap();
                 Assert.AreEqual("4", session.Screen);
@@ -286,6 +298,15 @@ namespace IndoorNavigation.Tests.UI
             File.WriteAllBytes(Path.Combine(Output, name + "-" + size.x + ".png"), png.EncodeToPNG());
             Object.Destroy(png);
             RenderTexture.active = previous;
+        }
+
+        /// <summary>The indexes of 4d's chosen (teal) cards; the strip is rebuilt on a choice, so it is read afresh.</summary>
+        private static List<int> ChosenCards(ScrollView strip)
+        {
+            var chosen = new List<int>();
+            for (int i = 0; i < strip.contentContainer.childCount; i++)
+                if (strip.contentContainer[i].ClassListContains("place-strip-card--on")) chosen.Add(i);
+            return chosen;
         }
 
         private static bool Visible(VisualElement element)
