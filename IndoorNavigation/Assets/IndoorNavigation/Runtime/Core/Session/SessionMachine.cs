@@ -19,6 +19,7 @@ namespace IndoorNavigation.Core.Session
                 { (SessionState.GettingData, SessionTrigger.DataReady), SessionState.Locating },
                 { (SessionState.GettingData, SessionTrigger.Cancel), SessionState.ChoosingBuilding },
                 { (SessionState.Locating, SessionTrigger.PositionFound), SessionState.Asking },
+                { (SessionState.Locating, SessionTrigger.ChangeBuilding), SessionState.ChoosingBuilding }, // build 26: the building chip on 1
 
                 // Finding a destination
                 { (SessionState.Asking, SessionTrigger.ChangeBuilding), SessionState.ChoosingBuilding },

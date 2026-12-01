@@ -58,15 +58,14 @@ namespace IndoorNavigation.UI.Screens
             BuildWelcome(root);
         }
 
-        private const string WelcomeKey = "indoor-navigation.welcome-seen";
-
         /// <summary>
-        /// 0 · Welcome, on the first start only (build 23): what the app does and what it needs, then
-        /// Get started opens V1 beneath it. Remembered on the phone, as the first-start tip (S) is.
+        /// 0 · Welcome, at every start of the app (build 26, Fury: "the initial surface should always be
+        /// 0"): what the app does and what it needs, then Get started opens V1 beneath it, so every
+        /// visit goes 0 → V1 → V2 → V3 (blueprint p. 2). Shown once per start, not when the person
+        /// comes back to V1 with Change building.
         /// </summary>
         private void BuildWelcome(VisualElement root)
         {
-            if (PlayerPrefs.GetInt(WelcomeKey, 0) == 1) return;
             var welcome = new VisualElement { name = "welcome" };
             welcome.AddToClassList("welcome");
             var icon = new VisualElement();
@@ -87,10 +86,9 @@ namespace IndoorNavigation.UI.Screens
                 .AddToClassList("footnote");
             NavigationPanels.Action(welcome, "Get started", () =>
             {
-                PlayerPrefs.SetInt(WelcomeKey, 1);
-                PlayerPrefs.Save();
                 SetVisible(welcome, false);
-            }, true);
+                Session.LogExternal("screen", "0 Get started");
+            }, true).name = "get-started";
             root.Q(className: "screen").Add(welcome);
         }
 

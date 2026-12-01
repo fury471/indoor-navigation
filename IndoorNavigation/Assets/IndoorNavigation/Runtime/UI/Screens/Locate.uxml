@@ -7,11 +7,12 @@
          same screen serves Fix position and the floor change, with Back. -->
     <Style src="../Tokens.uss" />
     <ui:VisualElement class="screen screen--transparent locate-screen">
-        <ui:VisualElement class="row building-row locate-chip-row" picking-mode="Ignore">
-            <ui:VisualElement name="building-chip" class="row chip chip--place locate-chip" picking-mode="Ignore">
+        <ui:VisualElement class="row building-row locate-chip-row">
+            <ui:Button name="building-chip" tooltip="Change building" class="row chip chip--place locate-chip">
                 <ui:VisualElement name="building-icon" class="chip-icon" picking-mode="Ignore" />
                 <ui:Label name="building" class="chip-text" picking-mode="Ignore" />
-            </ui:VisualElement>
+                <ui:Label name="building-change" text="Change" class="chip-action" picking-mode="Ignore" />
+            </ui:Button>
         </ui:VisualElement>
         <ui:VisualElement name="scan-area" class="scan-area" picking-mode="Ignore" />
         <ui:VisualElement class="sheet locate-sheet">

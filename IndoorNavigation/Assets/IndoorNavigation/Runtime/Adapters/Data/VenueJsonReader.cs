@@ -48,7 +48,7 @@ namespace IndoorNavigation.Adapters.Data
             {
                 places.Add(new Place(
                     p.id, ParsePlaceKind(p.kind, p.id), p.name, Empty(p.type), p.floor, Empty(p.parent),
-                    Empty(p.approachNode), p.keywords, Empty(p.hint), Empty(p.description), Empty(p.@checked), Empty(p.photo)));
+                    Empty(p.approachNode), p.keywords, Empty(p.hint), Empty(p.description), Empty(p.@checked), Empty(p.photo), Empty(p.rules)));
             }
 
             GraphDto graph = Parse<GraphDto>(graphJson, "graph.json");
@@ -231,6 +231,7 @@ namespace IndoorNavigation.Adapters.Data
         public string approachNode;
         public string[] keywords;
         public string hint;
+        public string rules;
         public string description;
         public string photo;
         public string source;

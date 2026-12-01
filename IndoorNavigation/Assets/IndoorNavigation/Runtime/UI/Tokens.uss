@@ -1380,7 +1380,8 @@ Button.list-row:active { background-color: var(--accent-soft); }
 .more-title { font-size: 15px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; color: var(--text); margin: 0; padding: 0; }
 .more-copy > .small { margin: 2px 0 0 0; padding: 0; white-space: normal; }
 .more-icon { flex-shrink: 0; width: 24px; height: 24px; margin-left: 10px; }
-.more-body { max-height: 260px; margin-top: 4px; }
+.more-body { margin-top: 4px; }
+.more-body > .unity-scroll-view__content-viewport > .unity-scroll-view__content-container { padding-bottom: 6px; }
 .more-body .locate-floor-row { margin: 4px 0 4px 0; }
 
 /* 0b · Camera access off: a white page of its own over the camera. */
@@ -1423,3 +1424,81 @@ Button.list-row:active { background-color: var(--accent-soft); }
 .detail-row { min-height: 48px; align-items: flex-start; padding: 12px 14px; }
 .detail-icon { flex-shrink: 0; margin: -2px 10px 0 -2px; }
 .detail-text { flex-shrink: 1; flex-grow: 1; margin: 0; padding: 0; font-size: 14px; color: var(--text); white-space: normal; }
+
+/* Build 26: the building chip on screen 1 is a button back to V1, with "Change" as on screen 2. */
+Button.locate-chip { min-height: 44px; margin: 0; padding: 6px 14px 6px 10px; border-width: 0; border-radius: 22px; background-color: var(--surface); }
+Button.locate-chip:active { background-color: var(--accent-soft); }
+.chip-action { flex-shrink: 0; margin: 0 0 0 10px; padding: 0; font-size: 13px; color: var(--accent); -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; }
+.more-copy > Label { -unity-text-align: middle-left; }
+
+/* Build 26 · understanding the request (blueprint p. 4–5): 2b, 3b, 3, 4, 4b. */
+.request-row { flex-shrink: 0; align-items: flex-start; }
+.request-row-field { flex-grow: 1; flex-shrink: 1; }
+.request-row > .text-button { margin: 4px 0 0 6px; }
+.header-title { margin: 0; flex-shrink: 1; }
+.bubble { align-self: flex-end; max-width: 82%; margin: 4px 0 12px 0; padding: 12px 16px; border-radius: 18px; border-bottom-right-radius: 6px; background-color: #14171F; color: #FFFFFF; font-size: 15px; white-space: normal; }
+.loading-card { align-self: flex-start; align-items: center; padding: 14px 16px; }
+.dots { flex-shrink: 0; margin-right: 12px; }
+.dot { width: 8px; height: 8px; margin-right: 4px; border-radius: 4px; background-color: #C9CDD3; }
+.dot--on { background-color: var(--accent); }
+.loading-copy > Label { margin: 0; white-space: normal; }
+.skeleton-card { align-items: center; padding: 16px; }
+.skeleton-tile { flex-shrink: 0; width: 44px; height: 44px; margin-right: 12px; border-radius: 14px; background-color: var(--ground); }
+.skeleton-lines { flex-grow: 1; }
+.skeleton-line { height: 10px; margin: 4px 0; border-radius: 5px; background-color: var(--ground); }
+.skeleton-line--long { width: 80%; }
+.skeleton-line--mid { width: 60%; }
+.skeleton-line--short { width: 40%; }
+.question-card { padding: 16px; }
+.question-badge { align-items: center; margin-bottom: 8px; }
+.badge-icon { flex-shrink: 0; margin-right: 6px; }
+.question-text { font-size: 18px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; color: var(--text); white-space: normal; margin: 0 0 6px 0; }
+.options-card { margin-top: 4px; }
+.takes-note { flex-shrink: 0; -unity-text-align: middle-center; margin: 6px 0 8px 0; }
+.details-row { flex-shrink: 0; align-items: center; margin-top: 8px; }
+.details-field { flex-grow: 1; flex-shrink: 1; margin: 0 8px 0 0; }
+.send-button { flex-shrink: 0; width: 52px; height: 52px; margin: 0; padding: 0; border-width: 0; border-radius: 26px; background-color: var(--accent); align-items: center; justify-content: center; }
+.request-field { flex-grow: 1; flex-shrink: 1; min-height: 48px; margin: 0; padding: 0 14px; border-width: 1px; border-color: var(--border); border-radius: 16px; background-color: var(--surface); align-items: center; }
+.request-icon { flex-shrink: 0; margin-right: 8px; }
+.request-text { flex-shrink: 1; margin: 0; padding: 0; font-size: 15px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -unity-text-align: middle-left; }
+.keyword-banner { flex-shrink: 0; align-items: flex-start; margin: 0 0 10px 0; padding: 10px 12px; border-radius: 14px; border-width: 1px; border-color: var(--warning-border); background-color: var(--warning-bg); }
+.banner-icon { flex-shrink: 0; margin: -2px 8px 0 0; }
+.banner-text { flex-shrink: 1; margin: 0; white-space: normal; color: var(--text); }
+.need-row { flex-shrink: 0; align-items: center; margin: 0 0 4px 0; }
+.need-row > .small { margin: 0 8px 0 0; }
+.need-chip { min-height: 44px; margin: 0; padding: 4px 8px 4px 14px; border-width: 0; border-radius: 22px; background-color: var(--accent-soft); align-items: center; }
+.need-text { margin: 0; padding: 0; font-size: 14px; color: var(--accent); -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; }
+.need-close { flex-shrink: 0; margin-left: 2px; }
+.count-label { flex-shrink: 0; margin: 8px 0 8px 0; }
+.suggestion-card { min-height: 0; }
+.suggestion-head { align-items: flex-start; }
+.suggestion-head > .icon-tile { width: 52px; height: 52px; border-radius: 14px; background-color: var(--ground); }
+.suggestion-copy { flex-grow: 1; flex-shrink: 1; }
+.suggestion-copy > Label { margin: 2px 0; white-space: normal; }
+.suggestion-copy > .pill { margin: 0 0 4px 0; }
+.suggestion-rule { height: 1px; margin: 12px 0 8px 0; background-color: var(--border); }
+.suggestion-line { align-items: flex-start; margin: 2px 0; }
+.suggestion-line-icon { flex-shrink: 0; margin: -2px 6px 0 -2px; }
+.suggestion-fact { flex-shrink: 1; margin: 0; padding: 0; font-size: 14px; color: var(--text); white-space: normal; }
+.suggestion-checked { flex-shrink: 1; margin: 0; padding: 0; font-size: 13px; color: var(--muted); }
+.refine-row { flex-shrink: 0; align-items: center; margin: 6px 0 0 0; }
+.refine-row > .small { margin: 0; }
+.no-match { padding-top: 32px; }
+.try-label { align-self: flex-start; margin: 24px 0 8px 0; }
+.try-chips { align-self: flex-start; flex-wrap: wrap; }
+.icon-button { align-items: center; justify-content: center; }
+.button-icon { flex-shrink: 0; margin-right: 8px; }
+.button-text { margin: 0; padding: 0; font-size: 16px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; color: var(--text); }
+
+/* Build 26 · route options on screen 5 (as map apps list alternative routes): one row each, the chosen one
+   outlined in the route colour; tapping a row or the grey line on the map chooses it. */
+.route-choices { flex-shrink: 0; margin: 0 0 10px 0; }
+.route-choice { flex-direction: row; align-items: center; flex-shrink: 0; min-height: 56px; margin: 0 0 6px 0; padding: 8px 12px; border-width: 1px; border-color: var(--border); border-radius: 16px; background-color: var(--surface); -unity-text-align: middle-left; white-space: normal; }
+.route-choice--on { border-width: 2px; border-color: var(--accent); background-color: var(--accent-soft); }
+.route-choice > .icon-tile { width: 36px; height: 36px; border-radius: 10px; margin-right: 10px; }
+.route-choice--on .route-choice__name { color: var(--accent); }
+.route-choice__time { flex-shrink: 0; align-items: flex-end; margin-left: 8px; }
+.route-choice__time > Label { margin: 0; padding: 0; }
+.route-choice__minutes { font-size: 18px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; color: var(--text); }
+.route-tag { margin: 0; padding: 2px 7px; border-radius: 9px; border-width: 1px; border-color: #9AA4B0; background-color: #FFFFFF; color: #14171F; font-size: 12px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; white-space: nowrap; }
+.route-tag--on { border-color: var(--accent); background-color: var(--accent); color: #FFFFFF; }

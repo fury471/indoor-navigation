@@ -75,6 +75,31 @@ namespace IndoorNavigation.UI
                 case "check":
                     Path(p, 4, 12, 10, 18, 21, 6);
                     break;
+                // Build 26: understanding the request (2b, 3, 4, 4b).
+                case "printer":
+                    Path(p, 6, 9, 18, 9, 20, 11, 20, 17, 4, 17, 4, 11, 6, 9);
+                    Path(p, 7, 9, 7, 3, 17, 3, 17, 9);
+                    Path(p, 7, 14, 17, 14, 17, 21, 7, 21, 7, 14);
+                    break;
+                case "clock":
+                    Circle(p, 12, 12, 8);
+                    Path(p, 12, 7.5f, 12, 12, 15, 14);
+                    break;
+                case "send":
+                    Path(p, 12, 19, 12, 5);
+                    Path(p, 6, 11, 12, 5, 18, 11);
+                    break;
+                case "question":
+                    Circle(p, 12, 12, 9);
+                    Path(p, 9.5f, 9.5f, 10.2f, 7.8f, 12, 7, 13.8f, 7.8f, 14.5f, 9.5f, 13.8f, 11, 12, 12.2f, 12, 14);
+                    Path(p, 12, 16.8f, 12, 17);
+                    break;
+                case "search-x":
+                    Circle(p, 10.5f, 10.5f, 6.5f);
+                    Path(p, 15.5f, 15.5f, 21, 21);
+                    Path(p, 8.4f, 8.4f, 12.6f, 12.6f);
+                    Path(p, 12.6f, 8.4f, 8.4f, 12.6f);
+                    break;
                 case "close":
                     Path(p, 6, 6, 18, 18); Path(p, 18, 6, 6, 18);
                     break;
@@ -497,7 +522,8 @@ namespace IndoorNavigation.UI
             var content = Open(place.Name, Wording.Where(session.Venue, place));
             if (!string.IsNullOrEmpty(place.Description)) Text(content, place.Description, "body");
             if (!string.IsNullOrEmpty(place.Hint)) Text(content, place.Hint, "strong");
-            Text(content, place.LastChecked == null ? "No check date recorded" : "Record checked " + place.LastChecked, "small");
+            if (!string.IsNullOrEmpty(place.Rules)) Text(content, place.Rules, "body");
+            Text(content, place.LastChecked == null ? "No check date recorded" : Wording.Checked(place.LastChecked), "small");
             Action(footer, "Report wrong information", () =>
             {
                 Close();

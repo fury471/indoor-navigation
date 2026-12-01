@@ -426,7 +426,8 @@ namespace IndoorNavigation.UI
             NavigationPanels.Text(card, Wording.Where(session.Venue, place), "small");
             if (!string.IsNullOrEmpty(place.Description)) NavigationPanels.Text(card, place.Description, "body");
             if (!string.IsNullOrEmpty(place.Hint)) NavigationPanels.Text(card, place.Hint, "small");
-            NavigationPanels.Text(card, place.LastChecked == null ? "No check date recorded" : "Record checked " + place.LastChecked, "small");
+            if (!string.IsNullOrEmpty(place.Rules)) NavigationPanels.Text(card, place.Rules, "small");
+            NavigationPanels.Text(card, place.LastChecked == null ? "No check date recorded" : Wording.Checked(place.LastChecked), "small");
             NavigationPanels.Action(card, "Route here", () => session.PickPlace(place.Id), true).name = "place-route-here";
             var reportButton = new Button(() => report.Open(place)) { name = "place-report", text = "Report wrong information" };
             reportButton.AddToClassList("text-button");

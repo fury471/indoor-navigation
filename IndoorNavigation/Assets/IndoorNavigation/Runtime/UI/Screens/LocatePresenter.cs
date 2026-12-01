@@ -31,7 +31,8 @@ namespace IndoorNavigation.UI.Screens
         private const string MoreOpenKey = "indoor-navigation.locate-more-open";
 
         private readonly Label building;
-        private readonly VisualElement buildingChip;
+        private readonly Button buildingChip;
+        private readonly Label buildingChange;
         private readonly ScanGuide scan = new ScanGuide();
         private readonly VisualElement warningCard;
         private readonly Label warningTitle;
@@ -71,7 +72,9 @@ namespace IndoorNavigation.UI.Screens
         public LocatePresenter(VisualElement root, AppSession session, Func<IReadOnlyList<Vector2>> featurePoints = null) : base(root, session)
         {
             building = Find<Label>("building");
-            buildingChip = Find<VisualElement>("building-chip");
+            buildingChip = Find<Button>("building-chip");
+            buildingChange = Find<Label>("building-change");
+            buildingChip.clicked += () => RunAsync(Session.ChangeBuildingAsync()); // build 26: back to V1
             Find<VisualElement>("building-icon").Add(new NavigationIcon("building", NavigationIcon.Accent));
             Find<VisualElement>("scan-area").Add(scan);
             scan.Points = featurePoints;
@@ -95,7 +98,7 @@ namespace IndoorNavigation.UI.Screens
             setOnMap = Find<Button>("set-on-map");
             more = Find<Button>("more");
             moreSummary = Find<Label>("more-summary");
-            moreIcon = new NavigationIcon("expand", NavigationIcon.Muted);
+            moreIcon = new NavigationIcon("collapse", NavigationIcon.Muted);
             Find<VisualElement>("more-icon").Add(moreIcon);
             moreBody = Find<VisualElement>("more-body");
             floorRow = Find<VisualElement>("floor-row");
@@ -125,6 +128,9 @@ namespace IndoorNavigation.UI.Screens
         {
             building.text = BuildingText();
             SetVisible(buildingChip, building.text.Length > 0);
+            // During Fix position on a route the chip only names the building; changing it would end the route.
+            buildingChip.SetEnabled(!Session.Relocating);
+            SetVisible(buildingChange, !Session.Relocating);
             SetVisible(close, Session.Relocating);
 
             // 0b · Camera access off: a page of its own; the map and the doors both need the camera.
@@ -175,7 +181,8 @@ namespace IndoorNavigation.UI.Screens
             // "More ways to find you": only while the search runs, folded as the person left it.
             SetVisible(more, searching);
             SetVisible(moreBody, searching && moreOpen);
-            moreIcon.Kind = moreOpen ? "collapse" : "expand";
+            // Fury (build 26): folded, the arrow points up, to where the options open; open, it points down.
+            moreIcon.Kind = moreOpen ? "expand" : "collapse";
             moreSummary.text = Summary();
             if (searching && moreOpen)
             {

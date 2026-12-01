@@ -14,9 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: IndoorNavigation.App::IndoorNavigation.App.RunConfig
   venueData: 0
   position: 1
-  search: 0
+  search: 1
   attitude: 1
   developerPanel: 1
-  rememberBuilding: 1
+  rememberBuilding: 0
   participantCode: dev
   condition: 1

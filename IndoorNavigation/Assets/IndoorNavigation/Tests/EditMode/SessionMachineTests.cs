@@ -19,6 +19,7 @@ namespace IndoorNavigation.Core.Tests
             (SessionState.GettingData, SessionTrigger.DataReady, SessionState.Locating),              // V3 -> 1
             (SessionState.GettingData, SessionTrigger.Cancel, SessionState.ChoosingBuilding),         // V3 Cancel
             (SessionState.Locating, SessionTrigger.PositionFound, SessionState.Asking),               // 1 -> 2
+            (SessionState.Locating, SessionTrigger.ChangeBuilding, SessionState.ChoosingBuilding),    // 1's building chip -> V1 (build 26)
             (SessionState.Asking, SessionTrigger.ChangeBuilding, SessionState.ChoosingBuilding),      // 2 -> V1
             (SessionState.Asking, SessionTrigger.DescribeNeed, SessionState.Clarifying),              // 2 -> 3b
             (SessionState.Asking, SessionTrigger.BrowsePlaces, SessionState.ChoosingPlace),           // 2 -> 4 or 6

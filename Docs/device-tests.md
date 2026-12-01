@@ -553,8 +553,56 @@ Why: decision record 20. RQ2's search will run on Apple's on-device model, so th
   - `not in this build`: the IPA was built with an Xcode older than 26.
 - **Pipeline:** the workflow defaults to `macos-26` and the newest Xcode, and stops at **Select Xcode** if the SDK lacks Foundation Models. `FoundationModels.framework` is linked weakly, so the minimum stays iOS 15.
 - Tests: Core, UI, Adapters and App compile together offline against Unity 6000.3.24f1's libraries with `UNITY_IOS`. The Swift file is compiled only by Xcode on the runner.
-- Build: pending (`final-007`, or together with `final-006`).
+- Build: `final-007`, installed by Fury on 1 Dec 2026.
 - On the phone, check:
   1. The workflow's **Select Xcode** step names Xcode 26 or newer, and the build succeeds.
   2. The app starts as before.
   3. The developer panel shows "On-device model: …", and the session log has the `model:` line.
+- **Result (Fury, 1 Dec):** the model shows **available**, with English and Swedish both **Yes**. The search was built in build 26.
+  - Feedback, all handled in build 26:
+    - screen 0 on every start;
+    - the building chip back to V1;
+    - a purple flash when the 3D miniature opens;
+    - the fold arrow the wrong way, and the "Start at a door or room" button missing its bottom line;
+    - more than one route in the preview;
+    - labels for items and stairs entries.
+
+## Build 26 — understanding the request, route options, items and stairs entries (1 Dec 2026)
+
+Why: decision record 21. Fury's feedback on build 25, and the blueprint's "Understanding the request" (pages 4–5) built on the on-device model.
+
+- **Quick fixes:**
+  - screen 0 on every start;
+  - "IKDC floors 1–3 · Change" on screen 1 goes back to V1;
+  - no purple flash when the miniature opens;
+  - the fold arrow points up when folded;
+  - "Start at a door or room" has its full border.
+- **Search (2b, 3b, 3, 4, 4b):**
+  - The on-device model answers from the catalogue's facts only.
+  - One question at most, with "Not sure, show both".
+  - Reasons are shown as recorded facts.
+  - The need chip can be removed to widen the search.
+  - Refine search keeps your words.
+  - Keyword search answers, with its banner, when the model cannot answer within 10 s.
+- **Route options (5):**
+  - up to three routes, the chosen one in colour, the others grey with a time tag;
+  - tap a row or a line to choose;
+  - Avoid stairs removes every option with stairs.
+- **Package 1.7.0:** visitor-facing descriptions, with authoring notes moved out of what the app shows. The labels page has two new pin types, "Place or item" and "Stairs entry".
+- Tests: 441 core and EditMode tests pass offline, among them 10 for the route options, 11 for the model's answers and 10 new session tests. The 5 adapter tests for the on-device search and 2 new IKDC package tests (no authoring notes in visitor facts; the printer has facts to match) run in Unity's Test Runner. Core, UI, Adapters and App compile together offline with `UNITY_IOS`.
+- Build: pending (`final-008`).
+- On the phone, check:
+  1. Every start opens on screen 0, then V1. On screen 1, the building chip says "Change" and goes back to V1.
+  2. Screen 1's fold: the arrow points up when folded and down when open, and "Start at a door or room" has a bottom line.
+  3. Choose a destination on another floor: the preview lists the stairs route (Fastest) and the lift route (Step-free). Tap the lift row: the line turns teal, the stairs line turns grey, and the time tags follow. Tap the grey line: the choice switches back.
+  4. Turn Avoid stairs on: the stairs option disappears. Turn it off: it comes back, and the fastest is chosen.
+  5. Choose the lift route, walk a few metres, then press Start: the route is still by the lift.
+  6. Open 3D from the preview: no purple flash.
+  7. Search "I need a document printed now or my document is gone, I need a new one":
+     - 3b shows the dots, then 4 suggests the printer on floor 3, with recorded facts as reasons;
+     - the need chip reads something like "Print a document";
+     - the log has `search:`, `model: asked`, `model: answer` and `result:` lines.
+  8. Search "I need to charge my phone". If a question comes, try "Not sure, show both", then do it again and type a detail instead.
+  9. Search "gym" (not in the building): 4b names the need and offers other searches.
+  10. Turn on flight mode, or wait for a slow answer: within about 10 s, keyword search answers with its banner.
+

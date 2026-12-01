@@ -25,6 +25,7 @@
                 <ui:Label name="summary" class="route-summary" />
                 <ui:Label name="summary-detail" class="small summary-detail" />
             </ui:VisualElement>
+            <ui:VisualElement name="routes" class="route-choices" />
             <ui:VisualElement name="no-route" class="row warning">
                 <ui:VisualElement name="no-route-icon" class="icon-tile icon-tile--warning" />
                 <ui:VisualElement class="instruction-copy">

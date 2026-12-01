@@ -30,8 +30,8 @@ namespace IndoorNavigation.App
         [Tooltip("Shows the developer panel (W) and enables the Editor keys.")]
         public bool developerPanel = true;
 
-        [Tooltip("Remembers the last building, so later starts skip the building list.")]
-        public bool rememberBuilding = true;
+        [Tooltip("Off (build 26, the blueprint's flow): every start shows 0 Welcome, then V1. On: later starts skip the building list and open the last building.")]
+        public bool rememberBuilding = false;
 
         [Header("Study (until the Study group in the developer panel arrives in week 7)")]
         public string participantCode = "dev";

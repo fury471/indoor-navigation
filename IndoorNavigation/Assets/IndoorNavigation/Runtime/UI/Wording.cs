@@ -28,6 +28,34 @@ namespace IndoorNavigation.UI
 
         public static string Floor(int floor) => "Floor " + floor.ToString(CultureInfo.InvariantCulture);
 
+        /// <summary>
+        /// A route option's name on screen 5 (build 26): the stairs or lift it takes, by the catalogue's
+        /// name ("Via Stairs S1", "Via Lifts"), else "Fastest way" or "Another way" on one floor.
+        /// </summary>
+        public static string RouteName(VenuePackage venue, RouteChoice choice)
+        {
+            if (choice == null) return "";
+            ConnectorGroup connector = choice.Connector;
+            if (connector == null) return choice.Kind == RouteChoiceKind.Fastest ? "Fastest way" : "Another way";
+            int floor = connector.Nodes[0].Floor;
+            foreach (GraphNode node in choice.Route.Nodes)
+                if (connector.Contains(node.Id)) { floor = node.Floor; break; }
+            return "Via " + (connector.NameIn(venue, floor) ?? (connector.Kind == EdgeKind.Lift ? "the lift" : "the stairs"));
+        }
+
+        /// <summary>
+        /// What sets an option apart, under its name: "Fastest" or how much farther it is than the
+        /// fastest, then "Uses stairs" or "Step-free" ("+24 m · Step-free").
+        /// </summary>
+        public static string RouteTags(RouteChoice choice, RouteChoice fastest)
+        {
+            if (choice == null) return "";
+            string first = choice.Kind == RouteChoiceKind.Fastest || fastest == null
+                ? "Fastest"
+                : "+" + Metres(Math.Max(0, choice.Route.LengthMetres - fastest.Route.LengthMetres));
+            return first + " \u00B7 " + (choice.Route.UsesStairs ? "Uses stairs" : "Step-free");
+        }
+
         /// <summary>"Lab 2 · Floor 2": the room a place is in, and its floor.</summary>
         public static string Where(VenuePackage venue, Place place)
         {
@@ -93,6 +121,42 @@ namespace IndoorNavigation.UI
 
             if (session.PositionState != PositionState.Found) return "place";
             return session.FacingAway ? "u-turn" : IconOf(session.NextStep(out _));
+        }
+
+        /// <summary>The icon for a kind of place on screens 2b and 4: a WC, a printer, a lift, stairs, food, or the pin.</summary>
+        public static string IconOfPlace(Place place)
+        {
+            switch ((place?.Type ?? "").Trim().ToLowerInvariant())
+            {
+                case "toilet":
+                case "wc": return "wc";
+                case "printer": return "printer";
+                case "lift": return "lift";
+                case "stairs": return "stairs";
+                case "restaurant":
+                case "kitchen":
+                case "cafe": return "food";
+                case "room":
+                case "lab": return "door";
+                default: return "place";
+            }
+        }
+
+        /// <summary>"Record checked 19 Oct" from the catalogue's ISO date; the text as it is when it is not one.</summary>
+        public static string Checked(string isoDate)
+        {
+            if (string.IsNullOrWhiteSpace(isoDate)) return null;
+            return DateTime.TryParseExact(isoDate.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime day)
+                ? "Record checked " + day.ToString("d MMM", CultureInfo.InvariantCulture)
+                : "Record checked " + isoDate.Trim();
+        }
+
+        /// <summary>A place type as a chip label: "toilet" becomes "Toilet".</summary>
+        public static string TypeLabel(string type)
+        {
+            if (string.IsNullOrWhiteSpace(type)) return null;
+            string t = type.Trim();
+            return char.ToUpperInvariant(t[0]) + t.Substring(1);
         }
 
         /// <summary>The icon for a step: the arrow of the turn, a door, stairs, a lift or the pin.</summary>

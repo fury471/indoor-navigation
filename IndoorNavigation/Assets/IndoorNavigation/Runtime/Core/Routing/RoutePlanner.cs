@@ -7,17 +7,30 @@ namespace IndoorNavigation.Core.Routing
     /// <summary>The route requirements a user can set on screen 5.</summary>
     public sealed class RouteOptions
     {
-        public RouteOptions(bool avoidStairs = false, bool allowStaffOnly = false)
+        /// <param name="onlyFloorLinks">
+        /// When set, floors may only be changed by these stairs or lift edges (build 26: the best route
+        /// by one staircase or lift, <see cref="RouteAlternatives"/>); null allows every floor link.
+        /// </param>
+        public RouteOptions(bool avoidStairs = false, bool allowStaffOnly = false, ISet<GraphEdge> onlyFloorLinks = null)
         {
             AvoidStairs = avoidStairs;
             AllowStaffOnly = allowStaffOnly;
+            OnlyFloorLinks = onlyFloorLinks;
         }
 
         public bool AvoidStairs { get; }
         public bool AllowStaffOnly { get; }
+        public ISet<GraphEdge> OnlyFloorLinks { get; }
 
         public bool Allows(GraphEdge edge) =>
-            (!AvoidStairs || edge.StepFree) && (AllowStaffOnly || !edge.StaffOnly);
+            (!AvoidStairs || edge.StepFree) && (AllowStaffOnly || !edge.StaffOnly)
+            && (OnlyFloorLinks == null || !edge.IsFloorLink || OnlyFloorLinks.Contains(edge));
+
+        /// <summary>The same options, changing floor only by <paramref name="floorLinks"/>.</summary>
+        public RouteOptions Via(ISet<GraphEdge> floorLinks) => new RouteOptions(AvoidStairs, AllowStaffOnly, floorLinks);
+
+        /// <summary>The same options with Avoid stairs set as given.</summary>
+        public RouteOptions WithAvoidStairs(bool avoid) => new RouteOptions(avoid, AllowStaffOnly, OnlyFloorLinks);
     }
 
     /// <summary>A planned route: the nodes to walk through, in order.</summary>
@@ -76,7 +89,15 @@ namespace IndoorNavigation.Core.Routing
         public const double FloorChangeCost = 5.0;
 
         /// <summary>The shortest allowed route, or null if no route meets the options.</summary>
-        public static Route FindRoute(RouteGraph graph, string fromId, string toId, RouteOptions options)
+        public static Route FindRoute(RouteGraph graph, string fromId, string toId, RouteOptions options) =>
+            FindRoute(graph, fromId, toId, options, null);
+
+        /// <summary>
+        /// The shortest allowed route when each edge also costs <paramref name="extraCost"/> (build 26:
+        /// the penalty method's penalties, <see cref="RouteAlternatives"/>). The route's length is still
+        /// the metres walked; only the choice of route sees the extra cost.
+        /// </summary>
+        public static Route FindRoute(RouteGraph graph, string fromId, string toId, RouteOptions options, System.Func<GraphEdge, double> extraCost)
         {
             options = options ?? new RouteOptions();
             if (graph.Node(fromId) == null || graph.Node(toId) == null)
@@ -110,7 +131,7 @@ namespace IndoorNavigation.Core.Routing
                         continue;
                     }
 
-                    double candidate = cost[current] + EdgeCost(graph, edge);
+                    double candidate = cost[current] + EdgeCost(graph, edge) + (extraCost?.Invoke(edge) ?? 0);
                     if (candidate < cost[other])
                     {
                         cost[other] = candidate;

@@ -7,6 +7,7 @@ using IndoorNavigation.Core.Ports;
 using IndoorNavigation.Core.Positioning;
 using IndoorNavigation.Core.Ready;
 using IndoorNavigation.Core.Routing;
+using IndoorNavigation.Core.Search;
 using IndoorNavigation.Core.Venue;
 
 namespace IndoorNavigation.Core.Session
@@ -57,9 +58,11 @@ namespace IndoorNavigation.Core.Session
             StudySettings study,
             string rememberedVenueId = null,
             IAltimeter altimeter = null,
-            NavigationTuning tuning = null)
+            NavigationTuning tuning = null,
+            RouteChoiceSettings routeChoices = null)
         {
             Tuning = tuning ?? NavigationTuning.Default;
+            RouteChoices = routeChoices ?? RouteChoiceSettings.Default;
             this.directory = directory ?? throw new ArgumentNullException(nameof(directory));
             this.repository = repository ?? throw new ArgumentNullException(nameof(repository));
             this.position = position ?? throw new ArgumentNullException(nameof(position));
@@ -268,6 +271,28 @@ namespace IndoorNavigation.Core.Session
         /// <summary>The latest answer from the search: a question, suggestions or no match.</summary>
         public SearchAnswer Answer { get; private set; }
 
+        /// <summary>
+        /// 3's last answer that is "Not sure, show both" (the glossary: "Not sure, show both is always
+        /// there"). The screen adds it under the model's answers; choosing it shows every place the
+        /// answers lead to, without asking the model again.
+        /// </summary>
+        public const string NotSureOption = "Not sure, show both";
+
+        /// <summary>
+        /// True on 3 after Refine search (4's "Not what you meant?"): the request with the words kept and
+        /// a field to add a detail, the glossary's "Back to the question with your words kept".
+        /// </summary>
+        public bool Refining { get; private set; }
+
+        /// <summary>The question last asked (3), kept so Refine search can show it again; null when none was asked.</summary>
+        public SearchAnswer LastQuestion { get; private set; }
+
+        /// <summary>The visitor's last answer or added detail on 3, shown as their second bubble on 3b; null before one.</summary>
+        public string LastAnswerText { get; private set; }
+
+        /// <summary>True on 4 after the need chip was removed: every place that could fit, not only the likely need.</summary>
+        public bool Widened { get; private set; }
+
         public Place Destination { get; private set; }
 
         /// <summary>The planned route, or null when no route meets the options (screen 5b).</summary>
@@ -283,6 +308,34 @@ namespace IndoorNavigation.Core.Session
 
         private Route route;
         private DateTime? lostAt;
+
+        /// <summary>
+        /// Screen 5's route options (build 26), fastest first (<see cref="RouteAlternatives"/>): with
+        /// Avoid stairs on, only step-free ones. Empty when there is no route (5b).
+        /// </summary>
+        public IReadOnlyList<RouteChoice> Routes { get; private set; } = Array.Empty<RouteChoice>();
+
+        /// <summary>Which of <see cref="Routes"/> is <see cref="Route"/>: the one the user chose, else the fastest.</summary>
+        public int SelectedRoute { get; private set; }
+
+        /// <summary>How many options screen 5 offers and how different they must be.</summary>
+        public RouteChoiceSettings RouteChoices { get; }
+
+        /// <summary>
+        /// 5: The user taps an option, in the list or on the map, and it becomes the route (as in map
+        /// apps, the chosen line turns active). It stays chosen when the route is planned again from a
+        /// new position: the new option most like it is chosen (<see cref="RouteAlternatives.MostLike"/>).
+        /// </summary>
+        public void SelectRoute(int index)
+        {
+            if (State != SessionState.Previewing || index < 0 || index >= Routes.Count || index == SelectedRoute) return;
+            SelectedRoute = index;
+            Route = Routes[index].Route;
+            RouteChoice chosen = Routes[index];
+            Log("route", string.Format(CultureInfo.InvariantCulture, "chose option {0} of {1} | {2} | {3:F0} m | stairs {4}, lift {5}",
+                index + 1, Routes.Count, chosen.Kind.ToString().ToLowerInvariant(), chosen.Route.LengthMetres, chosen.Route.UsesStairs, chosen.Route.UsesLift));
+            NotifyChanged();
+        }
 
         /// <summary>The route's instructions (build 23): turns, doors, floor changes and the arrival, for the card and the text steps.</summary>
         public IReadOnlyList<Manoeuvre> Steps { get; private set; } = Array.Empty<Manoeuvre>();
@@ -875,8 +928,14 @@ namespace IndoorNavigation.Core.Session
         // ------------------------------------------------------------------
 
         /// <summary>2: Change building.</summary>
+        /// <summary>
+        /// 2's Change, and the building chip on 1 (build 26): back to V1. Not while Fix position runs
+        /// during a route (<see cref="Relocating"/>), where the chip only names the building.
+        /// </summary>
         public async Task ChangeBuildingAsync()
         {
+            if (State == SessionState.Locating && Relocating) return;
+            if (State == SessionState.Locating) SettingOnMap = false;
             if (Fire(SessionTrigger.ChangeBuilding))
             {
                 Relocating = false;
@@ -897,6 +956,10 @@ namespace IndoorNavigation.Core.Session
 
             RequestText = text.Trim();
             Answer = null;
+            LastQuestion = null;
+            LastAnswerText = null;
+            Refining = false;
+            Widened = false;
             BrowsedCatalogue = false;
             placesMapDirect = false;
             returnToPlacesMap = false;
@@ -904,35 +967,108 @@ namespace IndoorNavigation.Core.Session
             await RunSearchAsync(null);
         }
 
-        /// <summary>3: One answer to the clarifying question.</summary>
+        /// <summary>
+        /// 3: one answer to the clarifying question, a detail typed into "Or add details", or a detail
+        /// added after Refine search. "Not sure, show both" shows every place the answers lead to.
+        /// </summary>
         public async Task AnswerQuestionAsync(string option)
         {
-            if (State != SessionState.Clarifying || Searching || Answer == null || Answer.Kind != SearchAnswerKind.Question)
+            if (State != SessionState.Clarifying || Searching || string.IsNullOrWhiteSpace(option)) return;
+            bool asked = Answer != null && Answer.Kind == SearchAnswerKind.Question;
+            if (!asked && !Refining) return;
+            option = option.Trim();
+
+            if (asked && option == NotSureOption && Answer.OptionPlaces.Count > 0)
             {
+                Log("answer", "not sure: show all " + Answer.OptionPlaces.Count + " answers' places");
+                SearchAnswer all = ModelReply.AllOptions(Answer, new CatalogueFacts(Venue));
+                Refining = false;
+                Answer = all;
+                LogResult(all, 0);
+                Fire(SessionTrigger.ResultsReady);
                 return;
             }
 
-            Log("answer", option);
+            Log("answer", (asked && System.Linq.Enumerable.Contains(Answer.Options, option) ? "option: " : "details: ") + option);
+            Refining = false;
+            LastAnswerText = option;
             await RunSearchAsync(option);
         }
 
         /// <summary>3b: Cancel, back to the request.</summary>
-        public void CancelSearch() => Fire(SessionTrigger.Cancel);
+        public void CancelSearch()
+        {
+            Refining = false;
+            if (Fire(SessionTrigger.Cancel)) Log("search", "cancelled on 3b or 3");
+        }
 
-        /// <summary>4: Refine search, back to the question step with the words kept.</summary>
-        public async Task RefineAsync()
+        /// <summary>
+        /// 4: Refine search, back to 3 with the words kept (the glossary: "to rephrase or add detail").
+        /// The question asked before shows again; otherwise a field for a detail.
+        /// </summary>
+        public Task RefineAsync()
         {
             if (BrowsedCatalogue)
             {
                 EditSearch();
-                return;
+                return Task.CompletedTask;
             }
 
             if (Fire(SessionTrigger.Refine))
             {
-                Answer = null;
-                await RunSearchAsync(null);
+                Refining = LastQuestion == null;
+                Answer = LastQuestion;
+                Log("search", "refine" + (LastQuestion == null ? ": add a detail" : ": the question again"));
+                NotifyChanged();
             }
+
+            return Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// 4: the need chip removed (the glossary: "Remove it to widen the search"). Searches again for
+        /// every place that could fit the words, keeps the places already shown, and asks nothing.
+        /// </summary>
+        public async Task RemoveNeedAsync()
+        {
+            if (State != SessionState.ChoosingPlace || Answer == null || Answer.Need == null || BrowsedCatalogue || Searching) return;
+            IReadOnlyList<Suggestion> before = Suggestions;
+            Log("search", "need removed: " + Answer.Need);
+            int thisSearch = ++searchNumber;
+            Searching = true;
+            NotifyChanged();
+            SearchAnswer wider;
+            DateTime started = clock.UtcNow;
+            try
+            {
+                wider = await search.SearchAsync(new SearchRequest(Venue.Id, Venue.PackageVersion, RequestText, null, AvoidStairs, widen: true), CancellationToken.None);
+            }
+            catch (Exception e)
+            {
+                Log("search", "widen failed: " + e.Message);
+                wider = SearchAnswer.Found(Array.Empty<Suggestion>());
+            }
+
+            if (thisSearch != searchNumber) return;
+            Searching = false;
+            if (State != SessionState.ChoosingPlace)
+            {
+                NotifyChanged();
+                return;
+            }
+
+            var merged = new List<Suggestion>(before);
+            foreach (Suggestion s in wider.Suggestions)
+            {
+                bool known = false;
+                foreach (Suggestion m in merged) known |= m.PlaceId == s.PlaceId;
+                if (!known) merged.Add(s);
+            }
+
+            Widened = true;
+            Answer = wider.ViaKeywords ? SearchAnswer.Found(merged).FromKeywords(wider.FallbackReason) : SearchAnswer.Found(merged);
+            LogResult(Answer, (clock.UtcNow - started).TotalMilliseconds);
+            NotifyChanged();
         }
 
         /// <summary>4b or 5: Edit search.</summary>
@@ -942,10 +1078,12 @@ namespace IndoorNavigation.Core.Session
         {
             int thisSearch = ++searchNumber;
             Searching = true;
+            Widened = false;
             NotifyChanged();
 
             var request = new SearchRequest(Venue.Id, Venue.PackageVersion, RequestText, answer, AvoidStairs);
-            Log("search", RequestText + (answer == null ? "" : " | " + answer));
+            Log("search", RequestText + (answer == null ? "" : " | " + answer) + (AvoidStairs ? " | avoid stairs" : ""));
+            DateTime started = clock.UtcNow;
 
             SearchAnswer result;
             try
@@ -954,7 +1092,7 @@ namespace IndoorNavigation.Core.Session
             }
             catch (Exception e)
             {
-                // Week 5 replaces this with the keyword fallback on the phone's own catalogue.
+                // The real search falls back to keyword search itself; this is the last line of defence.
                 Log("search", "failed: " + e.Message);
                 result = SearchAnswer.NoMatch("Search is not available right now. Please try again.");
             }
@@ -972,16 +1110,57 @@ namespace IndoorNavigation.Core.Session
                 return;
             }
 
+            // A question is asked once; an answer to it never brings another (the glossary: "at most one question").
+            if (result.Kind == SearchAnswerKind.Question && answer != null)
+            {
+                result = ModelReply.AllOptions(result, new CatalogueFacts(Venue));
+            }
+
             Answer = result;
-            Log("result", result.Kind.ToString());
+            LogResult(result, (clock.UtcNow - started).TotalMilliseconds);
             if (result.Kind == SearchAnswerKind.Question)
             {
+                LastQuestion = result;
                 NotifyChanged(); // stay in Clarifying and show the question
             }
             else
             {
                 Fire(SessionTrigger.ResultsReady);
             }
+        }
+
+        /// <summary>
+        /// One line per search result for RQ2 (how people read the suggestions and the question):
+        /// the kind, the need as understood, the question and its answers, the places in order, and
+        /// whether keyword search answered instead, with the time it took.
+        /// </summary>
+        private void LogResult(SearchAnswer result, double milliseconds)
+        {
+            var line = new System.Text.StringBuilder(result.Kind.ToString());
+            line.Append(" | ").Append(((int)milliseconds).ToString(CultureInfo.InvariantCulture)).Append(" ms");
+            if (result.Need != null) line.Append(" | need ").Append(result.Need);
+            if (result.Kind == SearchAnswerKind.Question)
+            {
+                line.Append(" | ").Append(result.Text).Append(" [");
+                for (int i = 0; i < result.Options.Count; i++)
+                {
+                    if (i > 0) line.Append("; ");
+                    line.Append(result.Options[i]);
+                    if (i < result.OptionPlaces.Count) line.Append(" -> ").Append(string.Join(",", result.OptionPlaces[i]));
+                }
+
+                line.Append(']');
+            }
+
+            if (result.Suggestions.Count > 0)
+            {
+                line.Append(" | places");
+                foreach (Suggestion s in result.Suggestions) line.Append(' ').Append(s.PlaceId);
+            }
+
+            if (result.Kind == SearchAnswerKind.NoMatch && result.TryInstead.Count > 0) line.Append(" | try ").Append(string.Join("; ", result.TryInstead));
+            if (result.ViaKeywords) line.Append(" | keyword search (").Append(result.FallbackReason).Append(')');
+            Log("result", line.ToString());
         }
 
         /// <summary>4: A suggestion was chosen. Plans the route and shows the preview.</summary>
@@ -993,12 +1172,18 @@ namespace IndoorNavigation.Core.Session
                 return;
             }
 
+            // RQ2: which suggestion was chosen, by its rank, and whether from the list or the map.
+            int rank = 0;
+            IReadOnlyList<Suggestion> shown = Suggestions;
+            for (int i = 0; i < shown.Count; i++) if (shown[i].PlaceId == place.Id) rank = i + 1;
+            string from = PlacesOnMap ? "map" : "list";
             Destination = place;
             returnToPlacesMap = PlacesOnMap;
             PlacesOnMap = false;
-            PlanRoute();
+            PlanRoute(keepChoice: false);
             View.ShowFloor(UserFloor);
-            Log("place", place.Id);
+            Log("place", place.Id + (rank > 0 ? " | suggestion " + rank.ToString(CultureInfo.InvariantCulture) + " of " + shown.Count.ToString(CultureInfo.InvariantCulture) : "") + " | from the " + from
+                + (BrowsedCatalogue ? " | browsing" : "") + (Answer?.ViaKeywords == true ? " | keyword search" : ""));
             Fire(SessionTrigger.PickPlace);
         }
 
@@ -1012,7 +1197,7 @@ namespace IndoorNavigation.Core.Session
             BrowsedCatalogue = false;
             placesMapDirect = false;
             returnToPlacesMap = false;
-            PlanRoute();
+            PlanRoute(keepChoice: false);
             View.ShowFloor(UserFloor);
             Log("place", place.Id);
             Fire(SessionTrigger.PickNamedPlace);
@@ -1126,7 +1311,7 @@ namespace IndoorNavigation.Core.Session
             Log("option", "avoid stairs " + (avoid ? "on" : "off"));
             if (State == SessionState.Previewing)
             {
-                PlanRoute();
+                PlanRoute(keepChoice: false); // a new set of options: the fastest of them is chosen
             }
 
             NotifyChanged();
@@ -1205,11 +1390,13 @@ namespace IndoorNavigation.Core.Session
         /// steps to reach it. So the route neither begins in the room behind a wall nor first walks back
         /// to a node behind the user (build 20). Falls back to the nearest visible node, then the nearest node.
         /// </summary>
-        private Route FindBestRoute(string to)
+        private Route FindBestRoute(string to) => FindBestRoute(to, new RouteOptions(AvoidStairs), null);
+
+        /// <param name="extraCost">Each edge's extra cost, for the penalty method (build 26); null for none.</param>
+        private Route FindBestRoute(string to, RouteOptions options, Func<GraphEdge, double> extraCost)
         {
             if (to == null) return null;
             FloorPlan plan = Venue.PlanOf(UserFloor);
-            var options = new RouteOptions(AvoidStairs);
             var nodes = new List<GraphNode>();
             foreach (GraphNode node in Venue.Graph.Nodes)
             {
@@ -1227,9 +1414,9 @@ namespace IndoorNavigation.Core.Session
                 if (reach >= bestCost) break; // farther than the best whole way: no later node can win
                 if (plan != null && !LineOfSight.Clear(plan, Pose.X, Pose.Z, node.X, node.Z)) continue;
                 if (firstVisible == null) firstVisible = node;
-                Route way = RoutePlanner.FindRoute(Venue.Graph, node.Id, to, options);
+                Route way = RoutePlanner.FindRoute(Venue.Graph, node.Id, to, options, extraCost);
                 if (way == null) continue;
-                double cost = reach + Cost(way);
+                double cost = reach + Cost(way, extraCost);
                 if (cost < bestCost)
                 {
                     bestCost = cost;
@@ -1239,18 +1426,34 @@ namespace IndoorNavigation.Core.Session
 
             if (bestRoute != null) return bestRoute;
             GraphNode fallback = firstVisible ?? Venue.Graph.NearestNode(UserFloor, Pose.X, Pose.Z);
-            return fallback == null ? null : RoutePlanner.FindRoute(Venue.Graph, fallback.Id, to, options);
+            return fallback == null ? null : RoutePlanner.FindRoute(Venue.Graph, fallback.Id, to, options, extraCost);
         }
 
-        /// <summary>What the planner minimises: metres walked, plus <see cref="RoutePlanner.FloorChangeCost"/> per floor.</summary>
-        private static double Cost(Route route)
+        /// <summary>
+        /// Metres the user would walk to a place now, by the route the preview would plan (screen 4's
+        /// "3 min"); null while the position is not found or no route exists. Not cached: screen 4 asks
+        /// once per answer.
+        /// </summary>
+        public double? WalkingMetresTo(Place place)
         {
-            double cost = route.LengthMetres;
-            for (int i = 0; i + 1 < route.Nodes.Count; i++)
-            {
-                cost += RoutePlanner.FloorChangeCost * Math.Abs(route.Nodes[i + 1].Floor - route.Nodes[i].Floor);
-            }
+            if (Venue == null || place == null || PositionState != PositionState.Found) return null;
+            Route way = FindBestRoute(Venue.ApproachNodeOf(place));
+            if (way == null) return null;
+            GraphNode first = way.Nodes[0];
+            return Pose.DistanceTo(first.Floor, first.X, first.Z) + way.LengthMetres;
+        }
 
+        /// <summary>
+        /// What the planner minimises (<see cref="RouteAlternatives.Cost"/>), plus the penalties when the
+        /// penalty method is choosing (so the start node is chosen under the same costs as the route).
+        /// </summary>
+        private double Cost(Route route, Func<GraphEdge, double> extraCost)
+        {
+            double cost = RouteAlternatives.Cost(route);
+            if (extraCost == null) return cost;
+            for (int i = 0; i + 1 < route.Nodes.Count; i++)
+                foreach ((GraphEdge edge, string other) in Venue.Graph.EdgesFrom(route.Nodes[i].Id))
+                    if (other == route.Nodes[i + 1].Id) { cost += extraCost(edge); break; }
             return cost;
         }
 
@@ -1304,19 +1507,49 @@ namespace IndoorNavigation.Core.Session
             Fire(SessionTrigger.BackToPlaces);
         }
 
-        private void PlanRoute()
+        /// <summary>
+        /// Plans the route options from where the user stands (build 26: <see cref="RouteAlternatives"/>)
+        /// and shows the chosen one. With <paramref name="keepChoice"/>, the option most like the one chosen
+        /// before is chosen again; otherwise the fastest.
+        /// </summary>
+        private void PlanRoute(bool keepChoice = true)
         {
             string to = Venue.ApproachNodeOf(Destination);
-            Route route = FindBestRoute(to);
-            if (PositionState == PositionState.Found) route = Route.FromUser(route, Pose, Tuning.LeadInMinMetres);
-            int planned = route?.Nodes.Count ?? 0;
-            Route = RouteSmoothing.Straighten(route, Venue.PlanOf, Tuning); // build 23: no kinks at junctions out of line
+            Route before = keepChoice && SelectedRoute < Routes.Count ? Routes[SelectedRoute].Planned : null;
+            IReadOnlyList<RouteChoice> found = to == null
+                ? Array.Empty<RouteChoice>()
+                : RouteAlternatives.Find(Venue.Graph, new RouteOptions(AvoidStairs), (options, extra) => FromUser(FindBestRoute(to, options, extra)), RouteChoices);
+            var shown = new List<RouteChoice>(found.Count);
+            foreach (RouteChoice choice in found)
+                shown.Add(choice.Showing(RouteSmoothing.Straighten(choice.Route, Venue.PlanOf, Tuning))); // build 23: no kinks at junctions out of line
+            Routes = shown;
+            SelectedRoute = before == null ? 0 : RouteAlternatives.MostLike(shown, before);
+            Route = shown.Count == 0 ? null : shown[SelectedRoute].Route;
             plannedFrom = Pose;
+            int planned = shown.Count == 0 ? 0 : shown[SelectedRoute].Planned.Nodes.Count;
             Log("route", Route == null
                 ? "none"
                 : string.Format(CultureInfo.InvariantCulture, "{0} nodes ({1} before straightening), {2:F0} m, stairs {3}, lift {4}",
                     Route.Nodes.Count, planned, Route.LengthMetres, Route.UsesStairs, Route.UsesLift));
+            if (shown.Count > 1) Log("route", "options: " + DescribeOptions());
         }
+
+        /// <summary>RQ log: each option as "kind m stairs|lift|level", the chosen one marked with *.</summary>
+        private string DescribeOptions()
+        {
+            var parts = new List<string>(Routes.Count);
+            for (int i = 0; i < Routes.Count; i++)
+            {
+                Route r = Routes[i].Route;
+                parts.Add(string.Format(CultureInfo.InvariantCulture, "{0}{1} {2:F0} m {3}", i == SelectedRoute ? "*" : "",
+                    Routes[i].Kind.ToString().ToLowerInvariant(), r.LengthMetres, r.UsesStairs ? "stairs" : r.UsesLift ? "lift" : "level"));
+            }
+
+            return string.Join("; ", parts);
+        }
+
+        private Route FromUser(Route planned) =>
+            PositionState == PositionState.Found ? Route.FromUser(planned, Pose, Tuning.LeadInMinMetres) : planned;
 
         /// <summary>Plans the route again from where the user is; while navigating, the progress starts over on it.</summary>
         private void Replan(string why)
@@ -1433,6 +1666,8 @@ namespace IndoorNavigation.Core.Session
             facing.Reset();
             facingAwayAfterReroute = false;
             Route = null;
+            Routes = Array.Empty<RouteChoice>();
+            SelectedRoute = 0;
             Destination = null;
             Answer = null;
             RequestText = null;

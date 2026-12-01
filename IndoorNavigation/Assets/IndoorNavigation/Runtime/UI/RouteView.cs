@@ -145,6 +145,23 @@ namespace IndoorNavigation.UI
         /// <summary>Frames the floor's whole plan rather than the route (1c, 6), until a route is shown.</summary>
         public bool WholeFloor { get; set; }
 
+        /// <summary>
+        /// Screen 5's route options (build 26), the shown route among them at <see cref="ChosenIndex"/>.
+        /// The others are drawn grey under it, each with its time in a tag, as map apps draw alternative
+        /// routes; tapping one raises <see cref="ChoiceTapped"/>. Empty for a single route.
+        /// </summary>
+        public IReadOnlyList<Route> Choices { get; set; } = Array.Empty<Route>();
+
+        /// <summary>Which of <see cref="Choices"/> is the route shown in colour.</summary>
+        public int ChosenIndex { get; set; } = -1;
+
+        /// <summary>A tap on another option's line or time tag, by its index in <see cref="Choices"/>.</summary>
+        public event Action<int> ChoiceTapped;
+
+        private const float ChoiceHitPixels = 18f;
+        private static readonly Color ChoiceLine = new Color32(0x9A, 0xA4, 0xB0, 0xFF);
+        private readonly List<Label> choiceTags = new List<Label>();
+
         private const float TapSlopPixels = 10f;
         private const float MarkerHitPixels = 26f;
 
@@ -268,6 +285,13 @@ namespace IndoorNavigation.UI
                 return;
             }
 
+            int choice = ChoiceAt(map, local);
+            if (choice >= 0)
+            {
+                ChoiceTapped?.Invoke(choice);
+                return;
+            }
+
             (double x, double z) = map.ToPlan(local);
             Tapped?.Invoke(x, z);
         }
@@ -334,6 +358,11 @@ namespace IndoorNavigation.UI
                 {
                     if (node.Floor == floor) focusPoints.Add((node.X, node.Z));
                 }
+
+                if (ShowsChoices)
+                    foreach (Route choice in Choices)
+                        foreach (GraphNode node in choice.Nodes)
+                            if (node.Floor == floor) focusPoints.Add((node.X, node.Z));
 
                 if (focusPoints.Count > 0 && you.HasValue && you.Value.Floor == floor) focusPoints.Add((you.Value.X, you.Value.Z));
             }
@@ -413,6 +442,7 @@ namespace IndoorNavigation.UI
 
             FloorPlan plan = Plan;
             if (plan != null) DrawPlan(painter, plan, map);
+            if (route != null) DrawChoices(painter, map);
             if (route != null) DrawRoute(painter, map);
             DrawMarkers(painter, map);
 
@@ -1010,6 +1040,152 @@ namespace IndoorNavigation.UI
             }
 
             PlaceMarkerNumbers();
+            PlaceChoiceTags();
+        }
+
+        private bool ShowsChoices => route != null && Choices != null && Choices.Count > 1 && ChosenIndex >= 0 && ChosenIndex < Choices.Count;
+
+        /// <summary>The other options, grey with a white casing, under the route (screen 5, build 26).</summary>
+        private void DrawChoices(Painter2D painter, ScreenTransform map)
+        {
+            if (!ShowsChoices) return;
+            painter.lineCap = LineCap.Round;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                painter.strokeColor = pass == 0 ? Color.white : ChoiceLine;
+                painter.lineWidth = pass == 0 ? 9f : 5f;
+                for (int i = 0; i < Choices.Count; i++)
+                {
+                    if (i == ChosenIndex) continue;
+                    strokeBuffer.Clear();
+                    foreach (GraphNode node in Choices[i].Nodes)
+                    {
+                        if (node.Floor != floor)
+                        {
+                            StrokeLine(painter, strokeBuffer);
+                            strokeBuffer.Clear();
+                            continue;
+                        }
+
+                        strokeBuffer.Add(map.ToScreen(node.X, node.Z));
+                    }
+
+                    StrokeLine(painter, strokeBuffer);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The option under a tap: a time tag first, else the nearest line within reach; the shown route
+        /// wins where lines run together. -1 for none or the shown route.
+        /// </summary>
+        private int ChoiceAt(ScreenTransform map, Vector2 local)
+        {
+            if (!ShowsChoices) return -1;
+            for (int i = 0; i < choiceTags.Count && i < Choices.Count; i++)
+            {
+                if (i == ChosenIndex || choiceTags[i].resolvedStyle.display != DisplayStyle.Flex) continue;
+                Rect box = choiceTags[i].layout;
+                box.position -= box.size / 2; // the tag is centred on its point (translate -50 %)
+                if (box.Contains(local)) return i;
+            }
+
+            int best = -1;
+            float nearest = ChoiceHitPixels;
+            for (int i = 0; i < Choices.Count; i++)
+            {
+                float d = DistanceToLine(map, Choices[i], local);
+                if (d < nearest || (i == ChosenIndex && d <= nearest + 2f))
+                {
+                    nearest = d;
+                    best = i;
+                }
+            }
+
+            return best == ChosenIndex ? -1 : best;
+        }
+
+        private float DistanceToLine(ScreenTransform map, Route line, Vector2 p)
+        {
+            float best = float.MaxValue;
+            for (int i = 0; i + 1 < line.Nodes.Count; i++)
+            {
+                GraphNode a = line.Nodes[i], b = line.Nodes[i + 1];
+                if (a.Floor != floor || b.Floor != floor) continue;
+                Vector2 sa = map.ToScreen(a.X, a.Z), sb = map.ToScreen(b.X, b.Z), ab = sb - sa;
+                float t = ab.sqrMagnitude < 1e-4f ? 0 : Mathf.Clamp01(Vector2.Dot(p - sa, ab) / ab.sqrMagnitude);
+                best = Mathf.Min(best, Vector2.Distance(p, sa + ab * t));
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// Each option's time in a tag on its own part of the line (the chosen one in the route colour), as
+        /// map apps label alternative routes; hidden for a single route. Placed with the room names, so it
+        /// follows pan and zoom.
+        /// </summary>
+        private void PlaceChoiceTags()
+        {
+            ScreenTransform map = default;
+            bool ok = ShowsChoices && TryMapping(out map);
+            int count = ok ? Choices.Count : 0;
+            while (choiceTags.Count < count)
+            {
+                var tag = new Label { pickingMode = PickingMode.Ignore };
+                tag.AddToClassList("route-tag");
+                tag.style.position = Position.Absolute;
+                tag.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
+                choiceTags.Add(tag);
+                Add(tag);
+            }
+
+            for (int i = 0; i < choiceTags.Count; i++)
+            {
+                Label tag = choiceTags[i];
+                if (i >= count || !TagPoint(i, out double x, out double z))
+                {
+                    tag.style.display = DisplayStyle.None;
+                    continue;
+                }
+
+                Vector2 at = map.ToScreen(x, z);
+                tag.text = Wording.Minutes(Choices[i].LengthMetres);
+                tag.EnableInClassList("route-tag--on", i == ChosenIndex);
+                tag.style.left = at.x;
+                tag.style.top = at.y;
+                tag.style.display = DisplayStyle.Flex;
+                tag.BringToFront();
+            }
+        }
+
+        /// <summary>A point on this floor that only option <paramref name="index"/> passes (the middle one), else its middle node here.</summary>
+        private bool TagPoint(int index, out double x, out double z)
+        {
+            x = z = 0;
+            var own = new List<GraphNode>();
+            var here = new List<GraphNode>();
+            foreach (GraphNode node in Choices[index].Nodes)
+            {
+                if (node.Floor != floor || node.Id == Route.UserNodeId) continue;
+                here.Add(node);
+                bool shared = false;
+                for (int j = 0; j < Choices.Count && !shared; j++)
+                {
+                    if (j == index) continue;
+                    foreach (GraphNode other in Choices[j].Nodes)
+                        if (other.Id == node.Id) { shared = true; break; }
+                }
+
+                if (!shared) own.Add(node);
+            }
+
+            List<GraphNode> pick = own.Count > 0 ? own : here;
+            if (pick.Count == 0) return false;
+            GraphNode mid = pick[pick.Count / 2];
+            x = mid.X;
+            z = mid.Z;
+            return true;
         }
 
         private readonly List<Label> markerNumbers = new List<Label>();

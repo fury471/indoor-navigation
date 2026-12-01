@@ -133,10 +133,31 @@ namespace IndoorNavigation.App
             }
 
             texture = new RenderTexture(width, height, 24) { name = "Miniature", antiAliasing = 4 };
+            texture.Create();
+            ClearTexture();
             view.targetTexture = texture;
             view.aspect = (float)width / height;
             PlaceCamera();
             dirty = true;
+            if (active)
+            {
+                // Draw now, not at the next LateUpdate, so the screen never shows the new texture empty.
+                dirty = false;
+                view.Render();
+            }
+        }
+
+        /// <summary>
+        /// A new render texture holds whatever was in that memory until something draws into it; on the
+        /// iPhone that showed as a purple flash when screen D opened (build 26, Fury). It is filled with
+        /// the background colour at once.
+        /// </summary>
+        private void ClearTexture()
+        {
+            RenderTexture previous = RenderTexture.active;
+            RenderTexture.active = texture;
+            GL.Clear(true, true, Background);
+            RenderTexture.active = previous;
         }
 
         public void Show(MiniatureModel model)

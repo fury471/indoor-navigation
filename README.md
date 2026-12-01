@@ -6,12 +6,12 @@ It is the project of the course MAMN41 (UX/XR) at Lund University, built in Unit
 
 Owner: Fury (fury471). Licence: MIT.
 
-## Status on 28 Nov 2026
+## Status on 1 Dec 2026
 
 | Part | State |
 |---|---|
 | Walking skeleton: ten visitor screens, the session statechart, route planner, sample two-floor package, developer panel | Done; device-tested 26 Oct |
-| Visitor screens against the October blueprint | Build 23 (`final-005`, with Fury's camera-permission fix and flow refinements in bdeed19) was tested on the iPhone on 29 Nov. Build 24 is in the source (decision 19): screen 1 as drawn (corner marks, ARKit feature points as dots, a progress bar through the floor's saved maps, the other ways folded under "More ways to find you"), 1b with Try again, 0b as its own page, the download state kept between starts (V1/V2 "On this phone", V3 stages and parts list), toasts above the sheet for 3 s, B4's "Turn around", 4d's numbered pins and cards, and the blueprint's layouts for 1c, H, G and F2. Unity iOS export and iPhone check pending. See `Docs/blueprint-refinement.md` and `Docs/device-tests.md` |
+| Visitor screens against the October blueprint | Build 25 (`final-007`, which includes build 24) was installed on 1 Dec; Fury's feedback is handled in build 26 (decision 21): screen 0 on every start, the building chip back to V1, no flash when the 3D view opens, the fold arrow and the clipped button on screen 1. Before that: build 23 (`final-005`, with Fury's camera-permission fix and flow refinements in bdeed19) was tested on the iPhone on 29 Nov. Build 24 is in the source (decision 19): screen 1 as drawn (corner marks, ARKit feature points as dots, a progress bar through the floor's saved maps, the other ways folded under "More ways to find you"), 1b with Try again, 0b as its own page, the download state kept between starts (V1/V2 "On this phone", V3 stages and parts list), toasts above the sheet for 3 s, B4's "Turn around", 4d's numbered pins and cards, and the blueprint's layouts for 1c, H, G and F2. Unity iOS export and iPhone check pending. See `Docs/blueprint-refinement.md` and `Docs/device-tests.md` |
 | Real phone attitude (raise for AR, lower for 2D) | Done; device-tested 26 Oct |
 | Real position from ARKit world maps, aligned to the plan by door corners (decision 7) | Works, but too slow and unreliable on its own (lab visit 1, builds 4–6) |
 | **Where are you?** when the map is slow: mark the door of the room you're in, or of the corridor door you're at (decision 11), or set your position on the map (decision 18); Fix position at any time | Doors named from the package (build 23); device test pending |
@@ -19,10 +19,12 @@ Owner: Fury (fury471). Licence: MIT.
 | Live corner anchors while recording and after restoring a map | Build 11 device report: improved alignment, with about 25–30 cm remaining offset after a loop during active recording/Continue; cause not yet established |
 | Check left / Check right during recording and checkpoint testing | Updated 31 Oct export: final paused group has 56 samples at six corners, 14.96–23.87 cm residuals during a user-reported ~20 m walk. Independent building/plan accuracy remains unverified |
 | Pause → checkpoint test → Continue; recording cleanup | Updated log contains 82 paused checks in two checkpoint groups and reloads completing in 12.7, 4.5 and 7.7 s. No post/anchor separation at log precision. Full Unity execution and the remaining device checklist are pending |
-| Floor plan and miniature of the real building | Plans of floors 1–3 in local IKDC package 1.6.3, with all of Fury's labels to 29 Nov (walls, doors, guard rails, the floor 3 printer, door names; 1.6.3 renames one VR lab door). Floor 1 is from the evacuation drawing (build 17), floor 2 from the room-booking screen, floor 3 from its evacuation plan. Two checks on site are open: where stairs S1 is entered on floors 2 and 3, and floor 2's lift fronts. See build 23 in `Docs/device-tests.md` |
+| Floor plan and miniature of the real building | Plans of floors 1–3 in local IKDC package 1.7.0: all of Fury's labels to 29 Nov (walls, doors, guard rails, the floor 3 printer, door names), with visitor-facing descriptions (authoring notes moved to `note`). The labels page now also takes items visitors look for and stairs entries (up or down); `apply_labels_170.py` adds them to the next package. Floor 1 is from the evacuation drawing (build 17), floor 2 from the room-booking screen, floor 3 from its evacuation plan. Two checks on site are open: where stairs S1 is entered on floors 2 and 3, and floor 2's lift fronts. See build 23 in `Docs/device-tests.md` |
 | Floor changes after a lift or the stairs | Build 21: the barometer notices the new floor and confirms it; screen E ("I'm on floor N") stays as the fallback (decision 16). Build 23 adds the E2 toast. Device test pending |
 | AR minimap and low-phone recovery | Tappable heading-up minimap and lost-position tips implemented. The uncertainty-based prompt and thresholds in decision 9 still need the low-phone walk |
-| Venue service, natural-language search with an LLM, study set-up | Open. The app's search is local to the building's catalogue (minimum viable product, 28 Nov) |
+| Route options in the preview (decision 21) | Build 26: up to three routes (by each staircase or lift, the step-free one always, other ways by the penalty method), filtered by stretch and sharing. Tap a row or a line to choose; Avoid stairs removes the options with stairs. iPhone check pending |
+| RQ2: understanding the request with Apple's on-device model (decisions 20–21) | Build 25: the phone reports the model available (English and Swedish). Build 26: the search and screens 2b, 3b, 3, 4 and 4b, answers only from the catalogue's facts, one question at most, keyword search as the fallback with a banner. iPhone check pending |
+| Venue service, study set-up | The venue service is future work (decision 20); the package download stays the on-device placeholder. The study kit (test plan, observation sheet, consent, questionnaire, interview guide) and the offline RQ2 test list are open |
 
 `Docs/device-tests.md` has every device test, and `Docs/lab-visit-1.md` what we learnt in the lab.
 
@@ -36,7 +38,7 @@ You need:
 
 Then:
 1. Clone the repo and open the folder `IndoorNavigation/` in Unity Hub. Let the packages resolve.
-2. **Window → General → Test Runner → EditMode → Run All.** Expect 438 tests (410 Core, 27 adapter and one UI integration test; the 20 IKDC package tests are skipped when `StreamingAssets/IKDC` is absent). The UI test temporarily enters Play mode to exercise the real screens at phone sizes and saves PNGs to `Library/BlueprintReview`. See `Docs/device-tests.md` for the latest verification.
+2. **Window → General → Test Runner → EditMode → Run All.** Expect 476 tests (441 Core, 34 adapter and one UI integration test; the 22 IKDC package tests are skipped when `StreamingAssets/IKDC` is absent). The UI test temporarily enters Play mode to exercise the real screens at phone sizes and saves PNGs to `Library/BlueprintReview`. See `Docs/device-tests.md` for the latest verification.
 3. Open `Assets/IndoorNavigation/Scenes/App.unity` and press Play. In the Editor, position and phone attitude are placeholders that you drive from the keyboard (on screen 1, choose the floor, then **Tell the app where I am** works with sample doors):
 
    | Key | Does |

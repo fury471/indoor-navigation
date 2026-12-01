@@ -173,6 +173,54 @@ namespace IndoorNavigation.Core.Tests
         }
 
         [Test]
+        public void Preview_OffersTheStairsAndTheLift_AndTheChosenOneIsTheRoute()
+        {
+            GoToPreview("cable-drawer");
+            Assert.AreEqual(2, session.Routes.Count, "The fastest by the stairs, and the step-free one by the lift.");
+            Assert.AreEqual(0, session.SelectedRoute);
+            Assert.AreSame(session.Routes[0].Route, session.Route);
+            Assert.IsTrue(session.Routes[0].Route.UsesStairs);
+            Assert.IsTrue(session.Routes[1].StepFree);
+            Assert.AreEqual(1, log.Count("route", "options: *fastest"));
+
+            session.SelectRoute(1);
+            Assert.AreEqual(1, session.SelectedRoute);
+            Assert.IsTrue(session.Route.UsesLift, "The chosen option is the route the preview shows.");
+            Assert.AreEqual(1, log.Count("route", "chose option 2 of 2 | stepfree"));
+
+            position.MoveTo(new PlanPose(1, 11.9, 18.0, 0)); // walked 3 m while previewing: planned again
+            Assert.AreEqual(1, session.SelectedRoute, "Still the lift after planning again.");
+            Assert.IsTrue(session.Route.UsesLift);
+
+            session.StartRoute();
+            Assert.AreEqual(SessionState.Navigating, session.State);
+            Assert.IsTrue(session.Route.UsesLift, "Start follows the chosen option.");
+        }
+
+        [Test]
+        public void AvoidStairs_LeavesOnlyStepFreeOptions_AndChoosesTheFastestOfThem()
+        {
+            GoToPreview("cable-drawer");
+            session.SetAvoidStairs(true);
+            Assert.IsTrue(session.Routes.Count >= 1);
+            Assert.IsTrue(session.Routes.All(r => r.StepFree), "No option with stairs.");
+            Assert.AreEqual(0, session.SelectedRoute);
+
+            session.SetAvoidStairs(false);
+            Assert.IsTrue(session.Routes.Any(r => r.Route.UsesStairs), "Off again: the stairs are back.");
+        }
+
+        [Test]
+        public void ChoosingAnOption_OnlyWhilePreviewing()
+        {
+            GoToPreview("cable-drawer");
+            session.StartRoute();
+            Route following = session.Route;
+            session.SelectRoute(1);
+            Assert.AreSame(following, session.Route);
+        }
+
+        [Test]
         public void NoStepFreeRoute_LeavesNoRoute_AndStartIsIgnored()
         {
             GoToPreview("colour-printer");
@@ -197,6 +245,122 @@ namespace IndoorNavigation.Core.Tests
 
             Assert.AreEqual(1, session.Suggestions.Count);
             Assert.AreEqual("cable-drawer", session.Suggestions[0].PlaceId);
+        }
+
+        // ------------------------------------------------------------------
+        // Build 26: understanding the request (3b, 3, 4, 4b) with the on-device model
+        // ------------------------------------------------------------------
+
+        private static SearchAnswer ChargerQuestion() => SearchAnswer.Question(
+            "Do you want to borrow a cable, or plug in your own charger?", "This building has both.",
+            new[] { "Borrow a cable", "Plug in my own charger" },
+            new IReadOnlyList<string>[] { new[] { "cable-drawer" }, new[] { "office-1" } }, "Charge a phone");
+
+        [Test]
+        public void NotSure_ShowsTheirPlaces_WithoutAskingTheSearchAgain()
+        {
+            GoToAsking();
+            search.Answers.Enqueue(ChargerQuestion());
+            Run(session.AskAsync("I need a charger"));
+            Assert.AreEqual("This building has both.", session.Answer.QuestionReason);
+
+            Run(session.AnswerQuestionAsync(AppSession.NotSureOption));
+            Assert.AreEqual(SessionState.ChoosingPlace, session.State);
+            Assert.AreEqual(new[] { "cable-drawer", "office-1" }, session.Suggestions.Select(x => x.PlaceId).ToArray());
+            Assert.AreEqual(1, search.Requests.Count, "No second search.");
+            Assert.AreEqual(1, log.Count("answer", "not sure"));
+        }
+
+        [Test]
+        public void ADetailTyped_OnTheQuestion_IsTheAnswer()
+        {
+            GoToAsking();
+            search.Answers.Enqueue(ChargerQuestion());
+            search.Answers.Enqueue(SearchAnswer.Found(new[] { new Suggestion("cable-drawer", null, new[] { "USB-C and Lightning cables to borrow" }) }, "Borrow a USB-C cable"));
+            Run(session.AskAsync("I need a charger"));
+            Run(session.AnswerQuestionAsync("USB-C"));
+            Assert.AreEqual("USB-C", search.Requests[1].Answer);
+            Assert.AreEqual("Borrow a USB-C cable", session.Answer.Need);
+            Assert.AreEqual(1, log.Count("answer", "details: USB-C"));
+        }
+
+        [Test]
+        public void ASecondQuestion_IsNeverAsked()
+        {
+            GoToAsking();
+            search.Answers.Enqueue(ChargerQuestion());
+            search.Answers.Enqueue(ChargerQuestion());
+            Run(session.AskAsync("I need a charger"));
+            Run(session.AnswerQuestionAsync("Borrow a cable"));
+            Assert.AreEqual(SessionState.ChoosingPlace, session.State, "At most one question: its places are shown.");
+            Assert.AreEqual(2, session.Suggestions.Count);
+        }
+
+        [Test]
+        public void RefineSearch_ShowsTheQuestionAgain_OrAFieldForADetail()
+        {
+            GoToAsking();
+            search.Answers.Enqueue(ChargerQuestion());
+            search.Answers.Enqueue(SearchAnswer.Found(new[] { new Suggestion("cable-drawer", "x") }, "Borrow a cable"));
+            Run(session.AskAsync("I need a charger"));
+            Run(session.AnswerQuestionAsync("Borrow a cable"));
+            Run(session.RefineAsync());
+            Assert.AreEqual(SessionState.Clarifying, session.State);
+            Assert.AreEqual(SearchAnswerKind.Question, session.Answer.Kind, "The question again, the words kept.");
+            Assert.IsFalse(session.Refining);
+            Assert.AreEqual("I need a charger", session.RequestText);
+
+            session.CancelSearch();
+            search.Answers.Enqueue(SearchAnswer.Found(new[] { new Suggestion("printer", "x") }, "Print a document"));
+            search.Answers.Enqueue(SearchAnswer.Found(new[] { new Suggestion("colour-printer", "x") }, "Print in colour"));
+            Run(session.AskAsync("I need a document printed now"));
+            Run(session.RefineAsync());
+            Assert.IsTrue(session.Refining, "No question was asked: a field for a detail.");
+            Assert.AreEqual(3, search.Requests.Count, "Refine itself searches nothing.");
+            Run(session.AnswerQuestionAsync("in colour"));
+            Assert.AreEqual("in colour", search.Requests[3].Answer);
+            Assert.AreEqual("colour-printer", session.Suggestions.Single().PlaceId);
+        }
+
+        [Test]
+        public void RemovingTheNeed_WidensTheSearch_AndKeepsWhatWasShown()
+        {
+            GoToAsking();
+            search.Answers.Enqueue(SearchAnswer.Found(new[] { new Suggestion("cable-drawer", "x") }, "Borrow a cable"));
+            search.Answers.Enqueue(SearchAnswer.Found(new[] { new Suggestion("office-1", "y"), new Suggestion("cable-drawer", "x") }));
+            Run(session.AskAsync("I need a charger"));
+            Run(session.RemoveNeedAsync());
+            Assert.IsTrue(search.Requests[1].Widen);
+            Assert.IsNull(search.Requests[1].Answer);
+            Assert.IsTrue(session.Widened);
+            Assert.IsNull(session.Answer.Need, "The chip is gone.");
+            Assert.AreEqual(new[] { "cable-drawer", "office-1" }, session.Suggestions.Select(x => x.PlaceId).ToArray());
+        }
+
+        [Test]
+        public void TheLog_RecordsWhatRq2Needs()
+        {
+            GoToAsking();
+            search.Answers.Enqueue(ChargerQuestion());
+            search.Answers.Enqueue(SearchAnswer.Found(new[] { new Suggestion("cable-drawer", "x"), new Suggestion("office-1", "y") }, "Borrow a cable").FromKeywords("no answer within 10 s"));
+            Run(session.AskAsync("I need a charger"));
+            Assert.AreEqual(1, log.Count("result", "Question"));
+            Assert.AreEqual(1, log.Count("result", "Borrow a cable -> cable-drawer"));
+            Run(session.AnswerQuestionAsync("Borrow a cable"));
+            Assert.AreEqual(1, log.Count("result", "keyword search (no answer within 10 s)"));
+            session.PickPlace("office-1");
+            Assert.AreEqual(1, log.Count("place", "office-1 | suggestion 2 of 2 | from the list"));
+        }
+
+        [Test]
+        public void TheBuildingChip_OnScreen1_GoesBackToV1()
+        {
+            Run(session.StartAsync());
+            Run(session.DownloadAsync(SampleVenue.VenueId));
+            Assert.AreEqual(SessionState.Locating, session.State);
+            Run(session.ChangeBuildingAsync());
+            Assert.AreEqual(SessionState.ChoosingBuilding, session.State);
+            Assert.AreEqual("V1", session.Screen);
         }
 
         [Test]

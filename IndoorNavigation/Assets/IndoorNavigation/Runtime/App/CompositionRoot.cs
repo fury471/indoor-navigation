@@ -7,6 +7,7 @@ using IndoorNavigation.Adapters.AR;
 using IndoorNavigation.Adapters.Data;
 using IndoorNavigation.Adapters.Device;
 using IndoorNavigation.Adapters.Placeholders;
+using IndoorNavigation.Adapters.Search;
 using IndoorNavigation.Core.Ports;
 using IndoorNavigation.Core.Positioning;
 using IndoorNavigation.Core.Routing;
@@ -146,9 +147,18 @@ namespace IndoorNavigation.App
                 position = placeholderPosition;
             }
 
-            if (config.search == PortVersion.Real) throw NotBuiltYet("search", "week 5");
             // Searches the package's catalogue; the sample package keeps its scripted answers.
             var placeholderSearch = new PlaceholderPlaceSearch(() => session?.Venue);
+            // Build 26 (decision record 20): Real is Apple's on-device language model, with the
+            // keyword search above as its fallback. Off the iPhone the model is never available,
+            // so the Editor answers with keywords and shows the keyword banner.
+            IPlaceSearch search = placeholderSearch;
+            if (config.search == PortVersion.Real)
+            {
+                onDeviceSearch = new OnDevicePlaceSearch(() => session?.Venue, new IosOnDeviceModel(), placeholderSearch, (e, d) => session?.LogExternal(e, d));
+                search = onDeviceSearch;
+                if (!onPhone) editorFallbacks.Add("search");
+            }
 
             PlaceholderDeviceAttitude placeholderAttitude = null;
             IDeviceAttitude attitude;
@@ -174,7 +184,7 @@ namespace IndoorNavigation.App
             var study = new StudySettings { ParticipantCode = config.participantCode, Condition = config.condition };
             string rememberedVenue = config.rememberBuilding ? PlayerPrefs.GetString(LastVenueKey, "") : "";
             session = new AppSession(
-                placeholderDirectory, placeholderRepository, position, placeholderSearch,
+                placeholderDirectory, placeholderRepository, position, search,
                 attitude, log, clock, study, rememberedVenue, altimeter);
             session.Changed += OnSessionChanged;
             if (realPosition != null)
@@ -264,6 +274,9 @@ namespace IndoorNavigation.App
         /// stay put in the room between updates.
         /// </summary>
         private AreaMapRecorder mapRecorder;
+
+        /// <summary>RQ2's search on the on-device model (build 26), or null with the placeholder search.</summary>
+        private OnDevicePlaceSearch onDeviceSearch;
 
         /// <summary>ARKit's feature points for screen 1's positioning guide (build 24); null in the Editor.</summary>
         private FeaturePointFeed featurePoints;
@@ -356,6 +369,8 @@ namespace IndoorNavigation.App
         /// <summary>Two small platform jobs that follow the session: the camera and the remembered building.</summary>
         private void OnSessionChanged()
         {
+            // Build 26: load the language model while screen 2 is open, so the first search waits less on 3b.
+            if (session.State == SessionState.Asking) onDeviceSearch?.Prewarm();
             if (session.State == SessionState.Locating)
             {
                 if (arSession != null && !arSession.activeSelf)

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using IndoorNavigation.Core.Session;
 using IndoorNavigation.Core.Venue;
 using UnityEngine;
@@ -5,7 +7,13 @@ using UnityEngine.UIElements;
 
 namespace IndoorNavigation.UI.Screens
 {
-    /// <summary>2 and 2b: described needs, common places and catalogue-backed names while typing.</summary>
+    /// <summary>
+    /// 2 and 2b: described needs, common places and catalogue-backed names while typing. Build 26, as
+    /// the blueprint (p. 4): the common places come from this building's catalogue (its most common
+    /// kinds of place), the examples are described needs, and while typing the matching names show with
+    /// the typed letters in the accent colour, with "Describe what you need instead" below them and
+    /// Cancel beside the field.
+    /// </summary>
     public sealed class AskPresenter : ScreenPresenter
     {
         private readonly Label building;
@@ -16,13 +24,15 @@ namespace IndoorNavigation.UI.Screens
         private readonly VisualElement typedPlaces;
         private readonly VisualElement common;
         private VenuePackage renderedVenue;
+        private readonly Button cancelTyping;
+        private readonly VisualElement describeInstead;
         private string lastSessionRequest;
 
         public AskPresenter(VisualElement root, AppSession session) : base(root, session)
         {
             building = Find<Label>("building");
             request = Find<TextField>("request");
-            SearchField.Decorate(request, "A place, or what you need");
+            SearchField.Decorate(request, "I need to charge my phone");
             search = Find<Button>("search");
             discovery = Find<VisualElement>("discovery");
             typingSection = Find<VisualElement>("typing");
@@ -45,11 +55,31 @@ namespace IndoorNavigation.UI.Screens
             row.Add(onMap);
             // Examples of described needs: a tap fills the field, so the visitor can edit before searching.
             VisualElement examples = Find<VisualElement>("examples");
-            foreach (string example in new[] { "Where can I print?", "I need to charge my phone", "Where is the nearest toilet?" })
+            foreach (string example in new[] { "I need a document printed now", "I need to charge my phone", "Where can I get lunch?" })
             {
                 string text = example;
                 ListRows.Row(examples, null, text, null, () => { request.value = text; request.Focus(); }).AddToClassList("list-row--plain");
             }
+            // 2b: Cancel beside the field while typing; it clears the words and closes the keyboard.
+            var fieldRow = new VisualElement();
+            fieldRow.AddToClassList("row");
+            fieldRow.AddToClassList("request-row");
+            request.parent.Insert(request.parent.IndexOf(request), fieldRow);
+            fieldRow.Add(request);
+            request.AddToClassList("request-row-field");
+            cancelTyping = new Button(() =>
+            {
+                request.value = "";
+                request.Blur();
+            }) { name = "cancel-typing", text = "Cancel" };
+            cancelTyping.AddToClassList("text-button");
+            fieldRow.Add(cancelTyping);
+            describeInstead = new VisualElement { name = "describe-instead" };
+            describeInstead.AddToClassList("list-card");
+            typingSection.parent.Insert(typingSection.parent.IndexOf(typingSection) + 1, describeInstead);
+            ListRows.Row(describeInstead, ListRows.Tile("list"), "Describe what you need instead", null,
+                () => RunAsync(Session.AskAsync(request.value))).AddToClassList("list-row--first");
+
             request.RegisterValueChangedCallback(_ => UpdateTyping());
             request.RegisterCallback<KeyDownEvent>(e =>
             {
@@ -74,7 +104,7 @@ namespace IndoorNavigation.UI.Screens
             if (renderedVenue == Session.Venue) return;
             renderedVenue = Session.Venue;
             common.Clear();
-            foreach (string term in new[] { "Toilet", "Printer", "Charger", "Kitchen", "Exit" })
+            foreach (string term in CommonTypes(5))
             {
                 string chipTerm = term;
                 var chip = new Button(() => Session.BrowsePlaces(chipTerm)) { text = chipTerm };
@@ -89,14 +119,35 @@ namespace IndoorNavigation.UI.Screens
             bool typing = !string.IsNullOrWhiteSpace(request.value);
             search.SetEnabled(typing);
             SetVisible(discovery, !typing);
+            SetVisible(cancelTyping, typing);
+            SetVisible(describeInstead, typing);
             typedPlaces.Clear();
             var matches = Session.NamedPlaces(request.value);
             SetVisible(typingSection, matches.Count > 0);
             foreach (Place place in matches)
             {
                 string placeId = place.Id;
-                ListRows.Row(typedPlaces, ListRows.Tile("place"), place.Name, Wording.Where(Session.Venue, place), () => Session.PickNamedPlace(placeId));
+                Button row = ListRows.Row(typedPlaces, ListRows.Tile(Wording.IconOfPlace(place)), place.Name, Wording.Where(Session.Venue, place), () => Session.PickNamedPlace(placeId));
+                Label title = row.Q<Label>(className: "list-title");
+                if (title != null) title.text = Highlight(place.Name, request.value.Trim());
             }
         }
+
+        /// <summary>The typed letters in the accent colour and bold, as the blueprint's autocomplete row shows them.</summary>
+        private static string Highlight(string name, string typed)
+        {
+            int at = string.IsNullOrEmpty(typed) ? -1 : name.IndexOf(typed, System.StringComparison.OrdinalIgnoreCase);
+            if (at < 0) return name;
+            return name.Substring(0, at) + "<color=#0F766E><b>" + name.Substring(at, typed.Length) + "</b></color>" + name.Substring(at + typed.Length);
+        }
+
+        /// <summary>This building's most common kinds of place, as chip words, so every chip finds something here.</summary>
+        private IEnumerable<string> CommonTypes(int max) =>
+            Session.Venue == null
+                ? Enumerable.Empty<string>()
+                : Session.Venue.Places.Where(p => !string.IsNullOrWhiteSpace(p.Type))
+                    .GroupBy(p => p.Type.Trim().ToLowerInvariant())
+                    .OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
+                    .Take(max).Select(g => Wording.TypeLabel(g.Key));
     }
 }

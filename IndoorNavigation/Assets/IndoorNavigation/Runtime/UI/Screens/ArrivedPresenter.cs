@@ -55,7 +55,7 @@ namespace IndoorNavigation.UI.Screens
 
             place.text = Session.Destination.Name;
             RenderDetails(Session.Destination);
-            checkedOn.text = Session.Destination.LastChecked == null ? "" : "Record checked " + Session.Destination.LastChecked;
+            checkedOn.text = Session.Destination.LastChecked == null ? "" : Wording.Checked(Session.Destination.LastChecked);
             SetVisible(checkedOn, Session.Destination.LastChecked != null);
             ShowPhoto(Session.Destination.Photo);
             map.Show(Session.Venue, Session.Route, Session.Venue.FloorOf(Session.Destination),
@@ -68,7 +68,7 @@ namespace IndoorNavigation.UI.Screens
         /// </summary>
         private void RenderDetails(Place destination)
         {
-            string key = destination.Id + "|" + destination.Hint + "|" + destination.Description;
+            string key = destination.Id + "|" + destination.Hint + "|" + destination.Description + "|" + destination.Rules;
             if (key == detailsShown) return;
             detailsShown = key;
             details.Clear();
@@ -92,6 +92,7 @@ namespace IndoorNavigation.UI.Screens
             Row("pin", Wording.Where(Session.Venue, destination));
             Row("list", destination.Hint);
             Row("info", destination.Description);
+            Row("check", destination.Rules); // build 26: how to get or use it
             SetVisible(details, rows > 0);
         }
 

@@ -25,7 +25,8 @@ namespace IndoorNavigation.Core.Venue
             string hint = null,
             string description = null,
             string lastChecked = null,
-            string photo = null)
+            string photo = null,
+            string rules = null)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("A place needs an id.", nameof(id));
             if (string.IsNullOrEmpty(name)) throw new ArgumentException($"Place '{id}' needs a name.", nameof(name));
@@ -42,7 +43,14 @@ namespace IndoorNavigation.Core.Venue
             Description = description;
             LastChecked = lastChecked;
             Photo = string.IsNullOrWhiteSpace(photo) ? null : photo.Trim();
+            Rules = string.IsNullOrWhiteSpace(rules) ? null : rules.Trim();
         }
+
+        /// <summary>
+        /// How to get or use it, as the admin wrote it for visitors (build 26), such as "Ask at the desk;
+        /// bring it back the same day"; null when none is recorded.
+        /// </summary>
+        public string Rules { get; }
 
         /// <summary>
         /// A photo of the spot (screen G), as a path inside the package, such as "photos/printer-3.jpg";

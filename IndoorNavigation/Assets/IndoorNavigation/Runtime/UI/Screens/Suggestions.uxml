@@ -1,18 +1,54 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- 4 · Suggestions with reasons, with 4b · No matching place -->
+    <!-- 4 · Suggestions with reasons and 4b · No matching place (blueprint p. 5; build 26). The request on
+         top (tap to edit it); the keyword banner when keyword search answered instead of the model;
+         "Looking for" with the need as understood (remove it to widen the search); the places, each with
+         the recorded facts behind the match and when they were checked; "Not what you meant? Refine
+         search"; Show on map. Nothing found: what to try instead, Edit search and Browse the map. -->
     <Style src="../Tokens.uss" />
     <ui:VisualElement class="screen">
-        <ui:Label text="Places for you" class="title" />
-        <ui:Label name="request" class="body" />
-        <ui:ScrollView name="list" class="visitor-scroll" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden" />
-        <ui:VisualElement name="no-match" class="card">
-            <ui:Label text="No recorded place matches" class="strong" />
-            <ui:Label name="no-match-text" class="body" />
+        <ui:VisualElement class="row header-row">
+            <ui:Button name="back" tooltip="Back to your request" class="back-button back-button--surface" />
+            <ui:Button name="request-field" tooltip="Edit your request" class="row request-field">
+                <ui:VisualElement name="request-icon" class="request-icon" picking-mode="Ignore" />
+                <ui:Label name="request" class="request-text" picking-mode="Ignore" />
+            </ui:Button>
         </ui:VisualElement>
-        <ui:VisualElement name="no-match-spacer" class="spacer" />
-        <ui:Label name="footnote" text="Suggestions come only from the building's records." class="small footnote" />
-        <ui:Button name="browse" text="Browse list" class="button" />
-        <ui:Button name="refine" text="Refine search" class="button" />
-        <ui:Button name="edit" text="Edit search" class="button" />
+        <ui:VisualElement name="banner" class="row keyword-banner">
+            <ui:VisualElement name="banner-icon" class="banner-icon" />
+            <ui:Label text="Smart search is unavailable. Showing keyword matches." class="small banner-text" />
+        </ui:VisualElement>
+        <ui:VisualElement name="need-row" class="row need-row">
+            <ui:Label text="Looking for" class="small" />
+            <ui:Button name="need" tooltip="Remove it to widen the search" class="row need-chip">
+                <ui:Label name="need-text" class="need-text" picking-mode="Ignore" />
+                <ui:VisualElement name="need-close" class="need-close" picking-mode="Ignore" />
+            </ui:Button>
+        </ui:VisualElement>
+        <ui:Label name="count" class="section-label count-label" />
+        <ui:ScrollView name="list" class="visitor-scroll" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden" />
+        <ui:VisualElement name="no-match" class="empty-state no-match">
+            <ui:VisualElement name="no-match-icon" class="icon-tile icon-tile--large" />
+            <ui:Label text="No recorded place matches" class="sheet-title empty-title" />
+            <ui:Label name="no-match-text" class="body empty-text" />
+            <ui:Label name="try-label" text="You could try" class="section-label try-label" />
+            <ui:VisualElement name="try" class="row try-chips" />
+        </ui:VisualElement>
+        <ui:VisualElement name="refine-row" class="row refine-row">
+            <ui:Label text="Not what you meant?" class="small" />
+            <ui:VisualElement class="spacer" />
+            <ui:Button name="refine" text="Refine search" class="text-button" />
+        </ui:VisualElement>
+        <ui:Label name="footnote" text="Suggestions come only from the building's records. Spot something wrong? Report it when you arrive." class="small footnote" />
+        <ui:VisualElement class="visitor-footer">
+            <ui:Button name="show-on-map" class="row button icon-button">
+                <ui:VisualElement name="map-icon" class="button-icon" picking-mode="Ignore" />
+                <ui:Label name="show-on-map-text" text="Show on map" class="button-text" picking-mode="Ignore" />
+            </ui:Button>
+            <ui:Button name="edit" text="Edit search" class="button button--primary" />
+            <ui:VisualElement name="browse-row" class="row">
+                <ui:Button name="browse" text="Browse list" class="button half-button" />
+                <ui:Button name="browse-map" text="Browse the map" class="button half-button" />
+            </ui:VisualElement>
+        </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

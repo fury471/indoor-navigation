@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using IndoorNavigation.Core.Routing;
 using IndoorNavigation.Core.Session;
 using IndoorNavigation.Core.Ports;
 using UnityEngine;
@@ -30,6 +32,10 @@ namespace IndoorNavigation.UI.Screens
         private readonly NavigationPanels panels;
         private readonly VisualElement firstTip;
         private bool firstTipOpen;
+        private readonly VisualElement routesList;
+        private readonly List<Route> routeLines = new List<Route>();
+        private IReadOnlyList<RouteChoice> builtRoutes;
+        private int builtSelected = -1;
         private const string TipKey = "IndoorNavigation.RouteTipSeen";
 
         public PreviewPresenter(VisualElement root, AppSession session) : base(root, session)
@@ -39,6 +45,7 @@ namespace IndoorNavigation.UI.Screens
             summary = Find<Label>("summary");
             summaryDetail = Find<Label>("summary-detail");
             summaryRow = Find<VisualElement>("summary-row");
+            routesList = Find<VisualElement>("routes");
             avoidStairs = Find<Toggle>("avoid-stairs");
             avoidDetail = Find<Label>("avoid-detail");
             stepsButton = Find<Button>("steps");
@@ -65,6 +72,7 @@ namespace IndoorNavigation.UI.Screens
             SetVisible(showStepFree, false);
             Find<VisualElement>("map").Insert(0, map);
             map.EnableInteraction(Session.SetViewInteraction);
+            map.ChoiceTapped += Session.SelectRoute;
             panels = new NavigationPanels(root, session);
             controls = new MapControls(root, session, panels, map.Recentre);
             stepsButton.clicked += panels.ShowSteps;
@@ -122,7 +130,10 @@ namespace IndoorNavigation.UI.Screens
                 : Session.Route.UsesLift ? "This route uses the lift" : "This route has no stairs";
             int steps = hasRoute ? Session.Steps.Count : 0;
             stepsDetail.text = hasRoute ? steps + (steps == 1 ? " step" : " steps") + ", from here to " + Session.Destination.Name : "No route to describe";
-            SetVisible(summaryRow, hasRoute);
+            bool choosing = hasRoute && Session.Routes.Count > 1;
+            SetVisible(summaryRow, hasRoute && !choosing);
+            SetVisible(routesList, choosing);
+            BuildRoutes(choosing);
             bool offerStepFree = !hasRoute && Session.AvoidStairs;
             SetVisible(start, !offerStepFree);
             SetVisible(showStepFree, offerStepFree);
@@ -137,11 +148,76 @@ namespace IndoorNavigation.UI.Screens
             summary.text = hasRoute ? Wording.Minutes(Session.Route.LengthMetres) : "";
             summaryDetail.text = hasRoute ? Summary() : "";
             bool lost = Session.PositionState != PositionState.Found;
+            map.Choices = choosing ? routeLines : (IReadOnlyList<Route>)System.Array.Empty<Route>();
+            map.ChosenIndex = choosing ? Session.SelectedRoute : -1;
             map.Show(Session.Venue, Session.Route, Session.View.FloorShown, lost ? Session.LastKnownPose : Session.Pose, -1,
                 Session.MapOrientation, Session.CameraFovDegrees, lost, Session.UserFloor);
             orientation.EnableInClassList("map-control--on", Session.MapOrientation == MapOrientation.HeadingUp);
             compass.Degrees = map.NorthOnScreenDegrees;
             controls.Render();
+        }
+
+        /// <summary>
+        /// 5's route options (build 26), as in map apps: one row per option with its name, what sets it
+        /// apart and its time; the chosen one is marked, and tapping a row (or the line on the map)
+        /// chooses it. Rebuilt only when the options or the choice change, not on every position.
+        /// </summary>
+        private void BuildRoutes(bool choosing)
+        {
+            if (!choosing)
+            {
+                if (builtRoutes != null) routesList.Clear();
+                builtRoutes = null;
+                builtSelected = -1;
+                routeLines.Clear();
+                return;
+            }
+
+            IReadOnlyList<RouteChoice> routes = Session.Routes;
+            if (ReferenceEquals(routes, builtRoutes) && builtSelected == Session.SelectedRoute) return;
+            builtRoutes = routes;
+            builtSelected = Session.SelectedRoute;
+            routesList.Clear();
+            routeLines.Clear();
+            for (int i = 0; i < routes.Count; i++)
+            {
+                RouteChoice choice = routes[i];
+                routeLines.Add(choice.Route);
+                int index = i;
+                bool on = i == Session.SelectedRoute;
+                string name = Wording.RouteName(Session.Venue, choice);
+                var row = new Button(() => Session.SelectRoute(index)) { name = "route-" + (i + 1), tooltip = name };
+                row.AddToClassList("route-choice");
+                row.EnableInClassList("route-choice--on", on);
+                if (i == 0) row.AddToClassList("route-choice--first");
+
+                var icon = new VisualElement { pickingMode = PickingMode.Ignore };
+                icon.AddToClassList("icon-tile");
+                icon.Add(new NavigationIcon(choice.Route.UsesLift ? "lift" : choice.Route.UsesStairs ? "stairs" : "straight", on ? NavigationIcon.Accent : NavigationIcon.Ink));
+                row.Add(icon);
+
+                var copy = new VisualElement { pickingMode = PickingMode.Ignore };
+                copy.AddToClassList("list-copy");
+                var title = new Label(name) { pickingMode = PickingMode.Ignore };
+                title.AddToClassList("list-title");
+                title.AddToClassList("route-choice__name");
+                var tags = new Label(Wording.RouteTags(choice, routes[0])) { pickingMode = PickingMode.Ignore };
+                tags.AddToClassList("small");
+                copy.Add(title);
+                copy.Add(tags);
+                row.Add(copy);
+
+                var time = new VisualElement { pickingMode = PickingMode.Ignore };
+                time.AddToClassList("route-choice__time");
+                var minutes = new Label(Wording.Minutes(choice.Route.LengthMetres)) { pickingMode = PickingMode.Ignore };
+                minutes.AddToClassList("route-choice__minutes");
+                var metres = new Label(Wording.Metres(choice.Route.LengthMetres)) { pickingMode = PickingMode.Ignore };
+                metres.AddToClassList("small");
+                time.Add(minutes);
+                time.Add(metres);
+                row.Add(time);
+                routesList.Add(row);
+            }
         }
 
         private string Summary()

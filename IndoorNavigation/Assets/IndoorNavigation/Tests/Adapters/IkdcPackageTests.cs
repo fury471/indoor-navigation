@@ -256,6 +256,29 @@ namespace IndoorNavigation.Adapters.Tests
         }
 
         [Test]
+        public void VisitorFacts_CarryNoAuthoringNotes()
+        {
+            // Package 1.7.0 (decision record 21): screen 4 shows catalogue words as the reasons for a
+            // suggestion, so who recorded a place, when, and from which drawing stay in "note".
+            VenuePackage venue = Load();
+            var notes = new System.Text.RegularExpressions.Regex(@"Fury|screen plan|zone map|\b20\d\d\b");
+            foreach (Place place in venue.Places)
+                foreach (string text in new[] { place.Description, place.Hint, place.Rules })
+                    Assert.IsFalse(text != null && notes.IsMatch(text), place.Id + ": \"" + text + "\"");
+            Assert.IsNotNull(venue.FindPlace("printer-3").Description, "The printer keeps a visitor-facing description.");
+        }
+
+        [Test]
+        public void ThePrinterRequest_HasFactsToMatch()
+        {
+            // RQ2's printer case (decision record 20): the floor 3 printer is a place search can offer.
+            VenuePackage venue = Load();
+            var facts = new IndoorNavigation.Core.Search.CatalogueFacts(venue);
+            Assert.IsTrue(facts.HasPlace("printer-3"));
+            Assert.IsNotEmpty(facts.FactsOf("printer-3"));
+        }
+
+        [Test]
         public void Lifts_StackOnAllThreeFloors()
         {
             VenuePackage venue = Load();

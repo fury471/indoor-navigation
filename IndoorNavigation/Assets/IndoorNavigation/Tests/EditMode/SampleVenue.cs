@@ -34,7 +34,7 @@ namespace IndoorNavigation.Core.Tests
             new Place("vr-lab", PlaceKind.Space, "VR lab", "lab", floor: 1, approachNodeId: "d-vr-lab"),
             new Place("meeting-room", PlaceKind.Space, "Meeting room", "meeting room", floor: 1, approachNodeId: "d-meeting"),
             new Place("office-1", PlaceKind.Space, "Office", "office", floor: 1, approachNodeId: "d-office-1", description: "Reception desk"),
-            new Place("printer", PlaceKind.Object, "Printer", "printer", parentId: "office-1", approachNodeId: "n-printer"),
+            new Place("printer", PlaceKind.Object, "Printer", "printer", parentId: "office-1", approachNodeId: "n-printer", rules: "Ask at the desk for paper."),
             new Place("workshop", PlaceKind.Space, "Workshop", "workshop", floor: 1, approachNodeId: "d-workshop"),
             new Place("storage-1", PlaceKind.Space, "Storage", "storage", floor: 1, approachNodeId: "d-storage"),
             new Place("lab-2", PlaceKind.Space, "Lab 2", "lab", floor: 2, approachNodeId: "lab-2-door"),

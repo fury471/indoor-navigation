@@ -105,9 +105,26 @@ Different from the blueprint on purpose:
 - 1c's note says that the camera follows from the set position at once, which is what the app does.
 - "Report saved", not "Report sent", because reports stay on the phone.
 
+## Pass 5 (build 26, 1 December 2026)
+
+The phone reported Apple's on-device model as available (build 25), so "Understanding the request" (blueprint pages 4–5) is built on it. The rules behind these screens are in decision record 21.
+
+| Blueprint view | Build 26 |
+|---|---|
+| 2, 2b: describe a need, or type a name | The examples are needs ("I need a document printed now"). The common chips are the catalogue's most common types. Typed letters are highlighted in the name rows. A "Describe what you need instead" row sends the typed words as a request |
+| 3b: understanding | The request as a bubble, three moving dots and two skeleton cards. Cancel goes back to 2 |
+| 3: one clarifying question | The question with its one-line reason, two or three answers, and "Not sure, show both" always. Or type a detail ("Or add details") and send it |
+| 4: suggestions | The request as a field (tap to edit it), the need as a chip (× widens the search), and "N places match". Each card shows the type icon, Best match, the name, where it is and the minutes, then the recorded facts it matches, with ticks, and the record's check date. Then Show on map, Refine search and Browse the map |
+| 4b: nothing matches | Names the need ("Nothing in this building's records matches “Gym”") and offers two other searches the building has |
+| Keyword search instead | A banner on 4 when the model was unavailable, slow (10 s) or unreadable |
+
+Added beyond the blueprint, at Fury's request:
+- **Screen 5 lists up to three routes**, as map apps do: the chosen one in colour, the others grey with a time tag. Avoid stairs removes every option with stairs.
+- **The labels page** takes items visitors look for and stairs entries.
+
 ## Next device check
 
-For build 24, use the checklist in `Docs/device-tests.md`. The list below is pass 2's.
+For build 26, use the checklist in `Docs/device-tests.md`. The list below is pass 2's.
 
 1. Choose IKDC, inspect coverage, locate as usual, and search for Toilet 1.
 2. Preview the route, inspect its text steps and start. Check the first-start tip and the Avoid stairs switch.
