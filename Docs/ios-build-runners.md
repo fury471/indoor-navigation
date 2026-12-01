@@ -2,6 +2,19 @@
 
 Updated 4 November 2026. This changes the CI build host; the exported application still targets an arm64 iPhone and is signed/installed with Sideloadly.
 
+## Build 25: Xcode 26 or newer (1 December 2026)
+
+The RQ2 search uses Apple's on-device language model (Foundation Models, iOS 26 and later; decision record 20). Its Swift bridge only compiles against the iOS 26 SDK or newer, so Xcode 16.4 can no longer build the app.
+
+- `build_runner` now defaults to `macos-26`, generally available on GitHub-hosted runners since 26 February 2026 (arm64; `macos-26-intel` is the x64 label). The `macos-15` labels stay selectable.
+- A new input `xcode` names the Xcode version (such as `26.2`). Left empty, the workflow takes the newest `/Applications/Xcode_*.app` on the host, so a new image needs no workflow change.
+- A new first step, **Select Xcode**, sets `DEVELOPER_DIR` and stops with a clear message when that Xcode's iOS SDK has no `FoundationModels.framework`.
+- The app's minimum stays iOS 15: the framework is linked weakly (`Editor/LinkOnDeviceModel.cs`), and the bridge checks availability at run time.
+
+Whether Unity 6000.3.24f1's export builds cleanly with Xcode 26 or newer is checked by the first run; keep its diagnostics if it fails.
+
+The sections below describe the November set-up with Xcode 16.4.
+
 ## Select the runner
 
 The `iOS unsigned build` workflow has two inputs:
@@ -43,4 +56,5 @@ Local validation covers YAML parsing, embedded Bash syntax and the actual export
 ## Sources
 
 - [GitHub-hosted runner specifications](https://docs.github.com/en/actions/reference/runners/github-hosted-runners): runner labels, architectures, resource sizes and arm64 limitations.
+- [GitHub changelog, 26 Feb 2026: macOS 26 generally available for GitHub-hosted runners](https://github.blog/changelog/2026-02-26-macos-26-is-now-generally-available-for-github-hosted-runners/): the `macos-26` and `macos-26-intel` labels.
 - [macOS 15 arm64 installed software](https://github.com/actions/runner-images/blob/main/images/macos/macos-15-arm64-Readme.md): Xcode 16.4 availability, verified on 4 November 2026. Hosted images can change, hence the workflow's preflight check.

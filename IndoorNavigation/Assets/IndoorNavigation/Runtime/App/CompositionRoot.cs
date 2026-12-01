@@ -190,6 +190,9 @@ namespace IndoorNavigation.App
             }
             if (recorder != null) recorder.Diagnostic += session.LogExternal;
 
+            // Build 25: can Apple's on-device language model run here (the RQ2 search)? Asked once at start.
+            string onDeviceModel = OnDeviceModel.Availability();
+
             // 3. The screens: one presenter per screen code (screen index in the blueprint).
             VisualElement root = document.rootVisualElement;
             var host = new ScreenHost(session);
@@ -230,7 +233,7 @@ namespace IndoorNavigation.App
                 var cover = new AppCover(root.Q<VisualElement>("app"));
                 MapRecorderPresenter recorderPresenter = recording == null ? null : new MapRecorderPresenter(recorderElement, recording, session, cover);
                 MapLibraryPresenter maps = recording == null ? null : new MapLibraryPresenter(libraryElement, recording, recorderPresenter, session, cover);
-                Func<string> positionStatus = realPosition == null ? (Func<string>)null : () => realPosition.Status;
+                Func<string> positionStatus = realPosition == null ? (Func<string>)null : () => realPosition.Status + "\nOn-device model: " + onDeviceModel;
                 Func<string> checkPoint = realPosition == null ? (Func<string>)null : realPosition.LogCheckPoint;
                 var actions = new DeveloperActions(session, placeholderRepository, placeholderPosition, placeholderAttitude, placeholderSearch);
                 Func<bool> doorsInAr = overlay == null ? (Func<bool>)null : () => showDoorsInAr = !showDoorsInAr;
@@ -246,6 +249,7 @@ namespace IndoorNavigation.App
             // 5. Go.
             Debug.Log("[IndoorNavigation] Session log: " + log.FilePath);
             session.LogExternal("venue", "package folder " + packageFolder);
+            session.LogExternal("model", "on-device language model: " + onDeviceModel);
             foreach (string port in editorFallbacks)
             {
                 session.LogExternal("config", port + " is Real but needs the iPhone; the Editor uses the placeholder");

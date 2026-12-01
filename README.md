@@ -55,7 +55,7 @@ The Editor can't record or load world maps; that needs the iPhone. Everything in
 
 ## Building for the iPhone
 
-No local Mac is required: Unity exports an Xcode project on Windows, GitHub Actions builds an unsigned IPA on a macOS runner, and Sideloadly signs and installs it. The workflow defaults to Apple Silicon (`macos-15`), with `macos-15-intel` selectable as a fallback. Xcode remains pinned to 16.4. See `Docs/ios-build-runners.md` for compatibility checks and switching a queued run.
+No local Mac is required: Unity exports an Xcode project on Windows, GitHub Actions builds an unsigned IPA on a macOS runner, and Sideloadly signs and installs it. The workflow defaults to `macos-26` (Apple Silicon) and builds with its newest Xcode, which must be 26 or newer because the on-device language model needs the iOS 26 SDK (build 25); `macos-26-intel` and the `macos-15` images remain selectable. See `Docs/ios-build-runners.md` for compatibility checks and switching a queued run.
 
 1. Unity → **File → Build Profiles → iOS → Build** into a new, empty folder outside the repo, for example `E:\IndoorNavigationBuilds\position-010\Xcode`. The iOS profile builds `App.unity` only.
 2. From the repo root:
@@ -68,7 +68,7 @@ No local Mac is required: Unity exports an Xcode project on Windows, GitHub Acti
    Select-String -LiteralPath E:\IndoorNavigationBuilds\position-010\Xcode\Info.plist -Pattern 'NS(Motion|Camera)UsageDescription' -Context 0,1
    ```
 3. GitHub → Releases → new release with a new tag (`export-position-010`) on the commit you pushed, attach `xcode-export.zip`.
-4. GitHub → Actions → **iOS unsigned build** → Run workflow with `export_tag` = that tag and `build_runner` = `macos-15` (Apple Silicon). If changing from a queued Intel run, cancel the old run and start a new workflow run after pushing the workflow update. Re-running the old run retains its old workflow definition. Intel remains available through `macos-15-intel`.
+4. GitHub → Actions → **iOS unsigned build** → Run workflow with `export_tag` = that tag, `build_runner` = `macos-26` and `xcode` left empty (the newest Xcode on the host). The first step stops with a clear message if that Xcode's iOS SDK lacks Foundation Models. Re-running an old run keeps its old workflow definition, so start a new run after pushing a workflow change.
 5. Download the `IndoorNavigation-unsigned.ipa` artifact (kept 3 days) and install it with Sideloadly over the old app, so the maps and logs on the phone stay.
 6. Record the test in `Docs/device-tests.md`: date, build tag, source commit, what passed, what didn't.
 

@@ -536,3 +536,25 @@ Why each change was made, with sources: decision record 19.
   9. Report a problem from G: radio rows; the toast "Report saved".
   10. In AR, cover the camera until the position is uncertain: the corner marks and dots frame "Look around slowly".
 
+
+## Build 25 — can the on-device language model run? (1 Dec 2026)
+
+Why: decision record 20. RQ2's search will run on Apple's on-device model, so this build only asks the phone whether it can. It also proves that the build pipeline works with Xcode 26 or newer.
+
+- **The probe:**
+  - `Assets/Plugins/iOS/OnDeviceModelBridge.swift` asks `SystemLanguageModel.default.availability`.
+  - `OnDeviceModel.Availability()` reads the answer once at start.
+  - Log line: `model: on-device language model: <answer>`. The developer panel shows the same answer under the world-map status.
+- **Answers:**
+  - `available; English yes; Swedish yes`: go ahead with the search.
+  - `unavailable: appleIntelligenceNotEnabled`: turn on Settings → Apple Intelligence & Siri.
+  - `unavailable: modelNotReady`: the model is still downloading; wait on Wi-Fi and charging.
+  - `unavailable: deviceNotEligible`: use plan B (decision record 20).
+  - `not in this build`: the IPA was built with an Xcode older than 26.
+- **Pipeline:** the workflow defaults to `macos-26` and the newest Xcode, and stops at **Select Xcode** if the SDK lacks Foundation Models. `FoundationModels.framework` is linked weakly, so the minimum stays iOS 15.
+- Tests: Core, UI, Adapters and App compile together offline against Unity 6000.3.24f1's libraries with `UNITY_IOS`. The Swift file is compiled only by Xcode on the runner.
+- Build: pending (`final-007`, or together with `final-006`).
+- On the phone, check:
+  1. The workflow's **Select Xcode** step names Xcode 26 or newer, and the build succeeds.
+  2. The app starts as before.
+  3. The developer panel shows "On-device model: …", and the session log has the `model:` line.

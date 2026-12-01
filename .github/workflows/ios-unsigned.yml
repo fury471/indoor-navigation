@@ -8,13 +8,20 @@ on:
         required: true
         type: string
       build_runner:
-        description: Build host (macos-15 is Apple Silicon; macos-15-intel is the fallback)
+        description: Build host (macos-26 has Xcode 26 or newer, which the on-device model needs; macos-15 images are the fallback)
         required: true
-        default: macos-15
+        default: macos-26
         type: choice
         options:
+          - macos-26
+          - macos-26-intel
           - macos-15
           - macos-15-intel
+      xcode:
+        description: Xcode version to build with, such as 26.2 (empty = the newest one installed on the host)
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -25,14 +32,40 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ${{ inputs.build_runner || 'macos-15' }}
+    runs-on: ${{ inputs.build_runner || 'macos-26' }}
     timeout-minutes: 60
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
     defaults:
       run:
         shell: bash
     steps:
+      # Build 25: the on-device language model (Foundation Models) needs the iOS 26 SDK or newer.
+      # Pick the requested Xcode, or the newest installed, and stop early when its SDK lacks the framework.
+      - name: Select Xcode
+        env:
+          XCODE_VERSION: ${{ inputs.xcode }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$XCODE_VERSION" ]]; then
+            if [[ ! "$XCODE_VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+              echo "Give the Xcode version as numbers, such as 26.2."
+              exit 1
+            fi
+            xcode_app="/Applications/Xcode_${XCODE_VERSION}.app"
+          else
+            xcode_app="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
+          fi
+          if [[ ! -d "$xcode_app" ]]; then
+            echo "Xcode not found: $xcode_app. Installed:"; ls -d /Applications/Xcode_*.app
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=$xcode_app/Contents/Developer" >> "$GITHUB_ENV"
+          sdk="$(DEVELOPER_DIR="$xcode_app/Contents/Developer" xcrun --sdk iphoneos --show-sdk-path)"
+          if [[ ! -d "$sdk/System/Library/Frameworks/FoundationModels.framework" ]]; then
+            echo "$xcode_app has no Foundation Models in its iOS SDK ($sdk). Use Xcode 26 or newer (build_runner macos-26)."
+            exit 1
+          fi
+          echo "Using $xcode_app with $sdk"
+
       - name: Record the build environment
         run: |
           set -euo pipefail
