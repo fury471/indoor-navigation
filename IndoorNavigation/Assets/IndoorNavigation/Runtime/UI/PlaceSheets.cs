@@ -170,7 +170,12 @@ namespace IndoorNavigation.UI
         private readonly ScrollView strip;
         private readonly Button details;
         private readonly List<Button> stripCards = new List<Button>();
+        private readonly List<Label> stripNext = new List<Label>();
         private string stripKey;
+        private Place stripSelected;
+        private bool stripPlaced;
+        private bool stripGliding;
+        private IVisualElementScheduledItem stripSnap;
         private IVisualElementScheduledItem stripScroll;
         private bool detailsOpen;
 
@@ -187,6 +192,7 @@ namespace IndoorNavigation.UI
             this.report = report;
             overlay = new VisualElement { name = "place-map" };
             overlay.AddToClassList("place-map");
+            overlay.AddToClassList(ScreenPresenter.PageClass);
             var header = new VisualElement();
             header.AddToClassList("place-map-header");
             var back = new Button(session.HidePlacesOnMap) { tooltip = "Back to the list" };
@@ -223,9 +229,13 @@ namespace IndoorNavigation.UI
             ScreenPresenter.SetVisible(pick, false);
             strip = new ScrollView(ScrollViewMode.Horizontal) { name = "place-strip" };
             strip.AddToClassList("place-strip");
+            strip.AddToClassList(ScreenPresenter.AnimateInClass); // fades back in from the details
             strip.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             strip.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             strip.RegisterCallback<GeometryChangedEvent>(_ => SizeCards());
+            strip.horizontalScroller.valueChanged += OnStripScrolled;
+            // A finger on the strip takes over from a glide at once.
+            strip.RegisterCallback<PointerDownEvent>(_ => UiMotion.StopTween(strip), TrickleDown.TrickleDown);
             overlay.Add(strip);
             details = new Button(() => { detailsOpen = !detailsOpen; Render(); }) { name = "place-details" };
             details.AddToClassList("text-button");
@@ -234,6 +244,7 @@ namespace IndoorNavigation.UI
             card = new VisualElement();
             card.AddToClassList("card");
             card.AddToClassList("place-card");
+            card.AddToClassList(ScreenPresenter.AnimateInClass); // fades in as the details open
             overlay.Add(card);
             root.Q(className: "screen").Add(overlay);
             ScreenPresenter.SetVisible(overlay, false);
@@ -345,27 +356,47 @@ namespace IndoorNavigation.UI
         }
 
         /// <summary>
-        /// 4d's cards: one per place in the list's order, numbered as the pins. Rebuilt only when the
-        /// list or the choice changes; the chosen card is scrolled into view.
+        /// 4d's cards (build 29): one per place in the list's order, numbered as the pins, all the same
+        /// width, a single card included. The chosen card stands in the middle of the strip, the cards
+        /// beside it peeking in at the edges, as map apps show a row of results. Rebuilt only when the list
+        /// changes; a new choice only restyles the cards and glides the strip to centre the chosen one.
         /// </summary>
         private void RenderStrip()
         {
-            var key = new System.Text.StringBuilder(selected?.Id ?? "");
+            var key = new System.Text.StringBuilder();
             foreach (Place p in places) key.Append('|').Append(p.Id);
-            if (key.ToString() == stripKey) return;
-            stripKey = key.ToString();
+            if (key.ToString() != stripKey)
+            {
+                stripKey = key.ToString();
+                BuildStrip();
+                stripSelected = null;
+                stripPlaced = false;
+            }
 
+            if (stripSelected == selected && stripPlaced) return;
+            stripSelected = selected;
+            for (int i = 0; i < stripCards.Count; i++)
+            {
+                bool on = places[i] == selected;
+                stripCards[i].EnableInClassList("place-strip-card--on", on);
+                stripNext[i].text = on ? "Tap again for the route" : "Tap to show it on the map";
+            }
+
+            CentreChosen(animate: stripPlaced);
+        }
+
+        private void BuildStrip()
+        {
             stripScroll?.Pause(); // a scroll waiting for the old cards would aim at a card no longer in the strip
+            UiMotion.StopTween(strip);
             strip.Clear();
             stripCards.Clear();
-            Button chosen = null;
+            stripNext.Clear();
             for (int i = 0; i < places.Count; i++)
             {
                 Place place = places[i];
-                bool on = place == selected;
                 var cardButton = new Button(() => { if (place == selected) session.PickPlace(place.Id); else Select(place); });
                 cardButton.AddToClassList("place-strip-card");
-                cardButton.EnableInClassList("place-strip-card--on", on);
                 var head = new VisualElement();
                 head.AddToClassList("row");
                 head.pickingMode = PickingMode.Ignore;
@@ -389,39 +420,113 @@ namespace IndoorNavigation.UI
                     cardButton.Add(why);
                 }
 
-                var next = new Label(on ? "Tap again for the route" : "Tap to show it on the map") { pickingMode = PickingMode.Ignore };
+                var next = new Label("Tap to show it on the map") { pickingMode = PickingMode.Ignore };
                 next.AddToClassList("place-strip-next");
                 cardButton.Add(next);
                 strip.Add(cardButton);
                 stripCards.Add(cardButton);
-                if (on) chosen = cardButton;
+                stripNext.Add(next);
             }
 
             SizeCards();
-            // After layout, so the card has its place; skipped if a newer choice rebuilt the strip meanwhile.
-            if (chosen != null)
-            {
-                stripScroll = strip.schedule.Execute(() =>
-                {
-                    if (chosen.parent == strip.contentContainer) strip.ScrollTo(chosen);
-                }).StartingIn(30);
-            }
         }
 
         /// <summary>
-        /// Each card takes most of the strip's width, so the next card peeks in at the edge and shows
-        /// that the row swipes; a single card takes all of it.
+        /// Every card takes the same share of the strip, one card or many, and the row has room at each end
+        /// so the first and the last card can stand in the middle too.
         /// </summary>
         private void SizeCards()
         {
             float width = strip.layout.width;
             if (float.IsNaN(width) || width <= 0) return;
-            float each = stripCards.Count > 1 ? width * StripCardShare : width;
-            foreach (Button c in stripCards) c.style.width = each;
+            float each = Mathf.Round(width * StripCardShare);
+            float side = Mathf.Max(0, (width - each) / 2 - StripGap / 2);
+            foreach (Button c in stripCards)
+            {
+                c.style.width = each;
+                c.style.marginLeft = StripGap / 2;
+                c.style.marginRight = StripGap / 2;
+            }
+
+            strip.contentContainer.style.paddingLeft = side;
+            strip.contentContainer.style.paddingRight = side;
+            if (!stripPlaced && stripCards.Count > 0) CentreChosen(animate: false);
         }
 
-        /// <summary>The share of the strip one card takes when there are several (the rest shows the next card).</summary>
+        /// <summary>The share of the strip one card takes; the rest shows the cards beside it.</summary>
         private const float StripCardShare = 0.84f;
+
+        /// <summary>The space between two cards, in points.</summary>
+        private const float StripGap = 10f;
+
+        /// <summary>How long the strip glides to centre a card, in milliseconds.</summary>
+        private const int StripGlideMilliseconds = 260;
+
+        /// <summary>
+        /// Centres the chosen card (the first when none is chosen). The glide animates scrollOffset with an
+        /// ease-out curve: the strip's content moves as a transform, so no layout runs while it glides.
+        /// Waits for the first layout, when the cards have their positions.
+        /// </summary>
+        private void CentreChosen(bool animate)
+        {
+            int index = selected == null ? 0 : places.IndexOf(selected);
+            if (index < 0 || index >= stripCards.Count) return;
+            Button target = stripCards[index];
+            float viewport = strip.contentViewport.layout.width;
+            if (float.IsNaN(target.layout.width) || target.layout.width <= 0 || float.IsNaN(viewport) || viewport <= 0)
+            {
+                stripScroll?.Pause();
+                stripScroll = strip.schedule.Execute(() => CentreChosen(animate: false)).StartingIn(30);
+                return;
+            }
+
+            float goal = Mathf.Max(0, target.layout.x + target.layout.width / 2 - viewport / 2);
+            stripPlaced = true;
+            UiMotion.StopTween(strip);
+            float from = strip.scrollOffset.x;
+            if (!animate || Mathf.Abs(goal - from) < 1f)
+            {
+                stripGliding = true;
+                strip.scrollOffset = new Vector2(goal, 0);
+                stripGliding = false;
+                return;
+            }
+
+            // The glide is a UiMotion tween: the same easing as every motion, and the app draws every frame
+            // while it runs. A finished animation goes back to Unity's pool, so no reference to it is kept here.
+            UiMotion.Tween(strip, from, goal, StripGlideMilliseconds,
+                x => { stripGliding = true; strip.scrollOffset = new Vector2(x, 0); stripGliding = false; });
+        }
+
+        /// <summary>
+        /// After the finger lets the strip go and it comes to rest, the card nearest the middle is chosen and
+        /// centred, so a swipe moves from one place to the next, as the pins follow.
+        /// </summary>
+        private void OnStripScrolled(float value)
+        {
+            if (stripGliding || UiMotion.IsGliding(strip) || stripCards.Count == 0) return;
+            if (stripSnap == null) stripSnap = strip.schedule.Execute(SnapStrip);
+            stripSnap.ExecuteLater(StripRestMilliseconds);
+        }
+
+        /// <summary>How long the strip must be still before it snaps.</summary>
+        private const long StripRestMilliseconds = 140;
+
+        private void SnapStrip()
+        {
+            if (stripGliding || UiMotion.IsGliding(strip) || stripCards.Count == 0) return;
+            float middle = strip.scrollOffset.x + strip.contentViewport.layout.width / 2;
+            int nearest = 0;
+            float best = 1e9f;
+            for (int i = 0; i < stripCards.Count; i++)
+            {
+                float d = Mathf.Abs(stripCards[i].layout.x + stripCards[i].layout.width / 2 - middle);
+                if (d < best) { best = d; nearest = i; }
+            }
+
+            if (places[nearest] != selected) Select(places[nearest]);
+            else CentreChosen(animate: true);
+        }
 
         /// <summary>Why the search suggested the place, from the session's list; else the place's own hint.</summary>
         private string Reason(Place place)

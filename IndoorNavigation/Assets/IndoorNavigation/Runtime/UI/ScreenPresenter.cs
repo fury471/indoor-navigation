@@ -46,28 +46,41 @@ namespace IndoorNavigation.UI
             if (element == null) return;
             if (!visible && ContainsFocusedTextField(element))
                 DismissKeyboard(element);
+
+            // Build 29: overlays slide in and out, .animate-in elements fade in (UiMotion). Shown again while
+            // going out, an element stops where it is and stays.
+            bool overlay = element.ClassListContains(OverlayClass);
+            if (visible && UiMotion.IsLeaving(element)) UiMotion.Stop(element);
             bool wasHidden = element.style.display == DisplayStyle.None;
-            element.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
-            if (visible && wasHidden && (element.ClassListContains("overlay") || element.ClassListContains(AnimateInClass)))
-                PlayIn(element, RevealingClass);
+            if (!visible)
+            {
+                if (wasHidden || UiMotion.IsLeaving(element)) return;
+                if (overlay && element.panel != null)
+                {
+                    UiMotion.Exit(element);
+                    return;
+                }
+
+                UiMotion.Stop(element);
+                element.style.display = DisplayStyle.None;
+                return;
+            }
+
+            element.style.display = DisplayStyle.Flex;
+            if (!wasHidden) return;
+            if (overlay) UiMotion.EnterOverlay(element);
+            else if (element.ClassListContains(PageClass)) UiMotion.Enter(element, UiMotion.Rise);
+            else if (element.ClassListContains(AnimateInClass)) UiMotion.Enter(element, -UiMotion.Rise * 0.6f);
         }
 
-        /// <summary>Elements with this class fade and slide in when they appear (build 28).</summary>
+        /// <summary>Elements with this class fade and drop in when they appear (build 28; animated by <see cref="UiMotion"/> since build 29).</summary>
         public const string AnimateInClass = "animate-in";
-        public const string RevealingClass = "revealing";
 
-        /// <summary>
-        /// A short entrance (build 28): the element starts in its <paramref name="startClass"/> state
-        /// (transparent, a little lower) and the class is removed on the next frame, so the USS transition
-        /// runs once. Only opacity and translate animate: neither lays out the panel again, so the cost
-        /// is a few repaints, then nothing.
-        /// </summary>
-        public static void PlayIn(VisualElement element, string startClass)
-        {
-            if (element == null) return;
-            element.AddToClassList(startClass);
-            element.schedule.Execute(() => element.RemoveFromClassList(startClass)).StartingIn(20);
-        }
+        /// <summary>A full-screen view over a screen (the place map): fades and rises in like a new screen.</summary>
+        public const string PageClass = "animate-page";
+
+        /// <summary>A full-screen scrim with a sheet: slides in and out (<see cref="UiMotion.EnterOverlay"/>).</summary>
+        public const string OverlayClass = "overlay";
 
         /// <summary>
         /// Edits directly inside the styled UI Toolkit field instead of opening Unity's duplicate floating

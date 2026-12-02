@@ -40,8 +40,14 @@ namespace IndoorNavigation.App
         [Tooltip("Frames a second while the camera feed shows (screens 1 and A). 30 halves Unity's drawing work against 60; ARKit still tracks at its own rate.")]
         [Range(15, 60)] public int cameraFps = 30;
 
-        [Tooltip("Frames a second while a finger pans, pinches or turns a map or the 3D view, so it follows the finger smoothly.")]
+        [Tooltip("Frames a second while a finger pans, pinches or turns a map or the 3D view, and while something animates (build 29), so both move smoothly.")]
         [Range(15, 60)] public int gestureFps = 60;
+
+        [Tooltip("Build 29: seconds without a touch, a change on screen or any motion before a 2D screen is drawn less often.")]
+        [Range(0.5f, 10f)] public float idleSeconds = 2f;
+
+        [Tooltip("Build 29: while idle on a 2D screen, draw 1 frame in this many (2 at 30 fps: 15 drawn frames a second). 1 turns it off. Touch input is still read every frame.")]
+        [Range(1, 4)] public int idleRenderInterval = 2;
 
         [Header("Study (until the Study group in the developer panel arrives in week 7)")]
         public string participantCode = "dev";

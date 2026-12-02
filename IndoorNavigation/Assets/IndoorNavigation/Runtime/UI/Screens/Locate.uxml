@@ -20,7 +20,7 @@
             <ui:Label name="title" class="sheet-title locate-title" />
             <ui:Label name="door-intro" class="small locate-door-intro" />
             <ui:ScrollView name="locate-scroll" class="locate-scroll" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden">
-                <ui:VisualElement name="warning-card" class="row warning locate-warning">
+                <ui:VisualElement name="warning-card" class="row warning locate-warning animate-in">
                     <ui:VisualElement name="warning-icon" class="icon-tile icon-tile--warning" />
                     <ui:VisualElement class="locate-warning-text">
                         <ui:Label name="warning-title" class="strong" />
@@ -35,10 +35,10 @@
                     <ui:Label name="status" class="small" />
                 </ui:VisualElement>
                 <ui:Label name="mapped-note" class="small info-note" />
-                <ui:VisualElement name="floor-section" class="locate-doors">
+                <ui:VisualElement name="floor-section" class="locate-doors animate-in">
                     <ui:VisualElement name="floor-list" class="locate-door-list" />
                 </ui:VisualElement>
-                <ui:VisualElement name="door-section" class="locate-doors">
+                <ui:VisualElement name="door-section" class="locate-doors animate-in">
                     <ui:VisualElement name="door-list" class="locate-door-list" />
                 </ui:VisualElement>
                 <ui:Button name="retry" text="Try again" class="button button--primary" />

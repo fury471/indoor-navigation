@@ -30,7 +30,7 @@ ARKit relocalises against the one map that is loaded. It offers no way to match 
   - Each later round adds 5 s per map, up to 25 s, so a slow map is found in the second round.
   - Switching costs one session reset, under a second.
 
-**Check every match before using it** (`MatchCheck`, core). After ARKit relocalises and has tracked normally for 2 s, the app checks two things in the map's own frame:
+**Check every match before using it** (`MatchCheck`, core). After ARKit relocalises and has tracked normally for 2 s (1 s since build 29, decision record 23), the app checks two things in the map's own frame:
 - the camera lies within 2 m of a floor square the recording covered;
 - the camera is 0.5–2.3 m above the map's floor.
 

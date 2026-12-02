@@ -30,6 +30,8 @@ Fury tested build 27 (`final-009`) and asked for one more round before freezing 
 
 ### 2. Short entrances, transforms and opacity only
 
+_Replaced in build 29 by decision record 23, section 3: these USS entrances often did not run on the phone._
+
 - Screens fade in over 0.14 s.
 - Overlays fade in while their sheet slides up 32 pt.
 - Screen 1's fold, and 3's question, answers and detail card, fade and slide in.

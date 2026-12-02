@@ -55,6 +55,13 @@ extern "C"
         return inKeyboardDuration;
     }
 
+    // Build 29: the Accessibility setting Reduce Motion (UIKit, UIAccessibilityIsReduceMotionEnabled). With it on,
+    // the app's motion only fades: nothing slides or grows (Apple, "Reduced Motion evaluation criteria").
+    int INUI_ReduceMotion()
+    {
+        return UIAccessibilityIsReduceMotionEnabled() ? 1 : 0;
+    }
+
     int INBridge_GetVersion()
     {
         return 1;

@@ -142,9 +142,16 @@ Fury's last round before the freeze (decision record 22).
 - **Chips are 36 pt high,** below the 44 pt of pass 5 and build 27, at Fury's request.
 - **Entrances:** screens fade in, sheets slide up, and 3's cards slide in. These are opacity and translate only.
 
+## Pass 7 (build 29, 2 December 2026)
+
+Fury's check of `final-010` (decision record 23).
+- **4d's result cards.** The blueprint shows one card size. A single result no longer fills the width: every card is the multi-card width, and the chosen card stands in the middle of the strip.
+- **The pick chips' number discs** are centred circles; on the chosen chip the disc is white with the number in the accent colour.
+- **Motion.** Screens rise in, sheets slide up and down, screen 1's fold grows and shrinks, and pressed controls shrink a little. Pass 6's entrances did not run on the phone.
+
 ## Next device check
 
-For build 28, use the checklist in `Docs/device-tests.md`. The list below is pass 2's.
+For build 29, use the checklist in `Docs/device-tests.md`. The list below is pass 2's.
 
 1. Choose IKDC, inspect coverage, locate as usual, and search for Toilet 1.
 2. Preview the route, inspect its text steps and start. Check the first-start tip and the Avoid stairs switch.

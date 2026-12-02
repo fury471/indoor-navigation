@@ -692,3 +692,53 @@ On the phone, check:
 7. **Heat.** Walk a 5-minute route with the phone raised and lowered. It should stay warm at most, not hot. The 2D map's dot still moves smoothly.
 8. **Stairs routes.** From the VR lab, route to Stairs S1 on floor 3. The preview offers the stairs and the lift. The stairs route starts at Fury's floor 1 entry, and on floor 2 it walks round the landing to the next flight.
 
+## Build 29 — centred cards, chip numbers, motion, idle drawing, relocalisation without a stall (2 Dec 2026)
+
+Why: decision record 23. Fury's check of `final-010` (build 28):
+- a single card on 4d filled the width, and the chosen card was not centred;
+- the pick chips' numbers sat in the wrong place, and the chosen chip's disc covered its number;
+- no transitions showed;
+- relocalising froze the picture.
+
+Changes:
+- **4d's cards:**
+  - all cards are 84 % of the width, a single card too;
+  - choosing a card glides it to the middle;
+  - a swipe settles on the card nearest the middle.
+- **Chip number discs:** a fixed 22 pt circle with centred text (a `> Label` rule had overridden it).
+- **Motion (`UiMotion`):**
+  - screens fade and rise in;
+  - overlays slide up and back down;
+  - screen 1's fold grows and shrinks;
+  - cards and sections fade in;
+  - buttons and cards shrink slightly while pressed;
+  - chosen chips, cards and route options change colour smoothly;
+  - with Reduce Motion on, only fades.
+  - every motion is eased (ease-out cubic) over elapsed time, and runs at 60 fps;
+  - buttons and cards rest at an explicit scale of 1.
+- **Idle drawing:** a 2D screen left alone for 2 s is drawn at 15 frames a second until the next touch or change (`RunConfig.idleSeconds`, `idleRenderInterval`).
+- **Relocalisation:**
+  - map files are read and fitted on a worker thread;
+  - the next map in the rotation is read ahead;
+  - a good match counts after 1 s of normal tracking (was 2 s).
+
+Tests:
+- 448 core and EditMode tests pass offline: 3 new for the idle drawing, 445 before.
+- The UI test ends the fold's motion before its visibility checks, and waits for every motion to come to rest before it measures and photographs a screen. Its touch-target message now gives the control's layout height, scale and opacity.
+- The UI and adapter tests run in Unity.
+
+Build: pending (`final-011`).
+
+On the phone, check:
+1. **One card.** Search "Toilet" on 4d with one result showing (or tap a single pin). The card has the same width as when several show, and it stands in the middle with the next card's edge visible when there are more.
+2. **Choosing.** Tap pin 3: the strip glides until card 3 is centred. Swipe the strip and let go between two cards: it settles on the nearer one, and the map follows.
+3. **Pick chips.** Tap the vault's shared pin on 4d. Each chip's number sits in a round disc left of the name; on the chosen chip the disc is white and the number teal.
+4. **Motion.**
+   - Change screens (2 → 3 → 4d → preview): each new screen fades and rises in.
+   - Open and close the steps sheet and the report sheet: they slide up and down.
+   - On screen 1, open and close "More ways to find you": it grows and shrinks, and the rows below move with it.
+   - Press any button: it dips slightly.
+   - With Settings → Accessibility → Motion → Reduce Motion on, the same changes only fade.
+5. **Relocalising.** On screen 1 with several maps, watch the camera picture while maps are tried: it should not freeze for a noticeable moment when the next map starts. The session log shows "map applied for …" and "relocalised in … after … s"; note the times against build 28's.
+6. **Wrong matches.** Watch the session log for "rejected a match". Report any position that jumps to the wrong place right after "relocalised".
+7. **Heat.** Leave the 2D map on screen while standing still for a minute, then touch it: it responds at once. Walk a 5-minute route as in build 28: warm at most.

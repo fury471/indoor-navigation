@@ -191,10 +191,12 @@ namespace IndoorNavigation.Tests.UI
                 // 1 · the blueprint's sheet; the other ways fold under one row, open or closed as left (build 24).
                 bool wasOpen = Visible(locate.Q("more-body"));
                 if (wasOpen) Click(locate.Q<Button>("more"));
+                UiMotion.Complete(locate.Q("more-body")); // build 29: the fold animates; end it for the check
                 Assert.IsTrue(Visible(locate.Q("progress")), "The bar shows while the maps are tried.");
                 Assert.IsFalse(Visible(locate.Q("more-body")));
                 yield return Capture(root, target, size, "locate");
                 Click(locate.Q<Button>("more"));
+                UiMotion.Complete(locate.Q("more-body"));
                 Assert.IsTrue(Visible(locate.Q("more-body")));
                 yield return Capture(root, target, size, "locate-more");
                 Click(locate.Q<Button>("show-doors"));
@@ -219,6 +221,7 @@ namespace IndoorNavigation.Tests.UI
                     session.HideDoors();
                 }
                 Click(locate.Q<Button>("more"));
+                UiMotion.Complete(locate.Q("more-body"));
                 Assert.IsFalse(Visible(locate.Q("more-body")));
 
                 // 1b · not recognised after the reminder time: a warning card and Try again.
@@ -434,6 +437,15 @@ namespace IndoorNavigation.Tests.UI
         private IEnumerator Capture(VisualElement root, RenderTexture target, Vector2Int size, string name)
         {
             for (int frame = 0; frame < 8; frame++) yield return null;
+            // Build 29: screens, sheets and folds move for up to 0.26 s (UiMotion). Measure and photograph them
+            // where they come to rest: wait for the motion to end, or end it after a second.
+            float until = Time.realtimeSinceStartup + 1f;
+            while (UiMotion.Running && Time.realtimeSinceStartup < until) yield return null;
+            UiMotion.CompleteAll();
+            for (int frame = 0; frame < 2; frame++) yield return null;
+            // A control shown in the last frames may not have been laid out yet (its layout is still 0).
+            // Wait for the panel to lay it out, up to 20 frames; one that stays at 0 fails below with its ancestry.
+            for (int frame = 0; frame < 20 && Unlaid(root) != null; frame++) yield return null;
             root.Query<Button>().ForEach(button =>
             {
                 if (!Visible(button)) return;
@@ -441,7 +453,9 @@ namespace IndoorNavigation.Tests.UI
                 Rect bounds = button.worldBound;
                 // Build 28 (decision record 22): chips are 36 pt at Fury's request; everything else keeps 44 pt.
                 bool chip = new[] { "floor-chip", "common-chip", "area-chip", "door-chip", "pick-chip", "need-chip" }.Any(button.ClassListContains);
-                Assert.GreaterOrEqual(bounds.height, chip ? 35 : 43, name + ": touch target " + button.name);
+                Assert.GreaterOrEqual(bounds.height, chip ? 35 : 43, name + ": touch target " + button.name
+                    + " (layout " + button.layout.height + " pt, scale " + button.resolvedStyle.scale.value + ", opacity " + button.resolvedStyle.opacity
+                    + ", frame " + Time.frameCount + ")\n" + Ancestry(button));
                 Assert.GreaterOrEqual(bounds.yMin, -1, name + ": above screen " + button.name);
                 Assert.LessOrEqual(bounds.yMax, size.y + 1, name + ": below screen " + button.name);
                 Assert.GreaterOrEqual(bounds.xMin, -1, name + ": left edge " + button.name);
@@ -474,6 +488,37 @@ namespace IndoorNavigation.Tests.UI
             for (int i = 0; i < strip.contentContainer.childCount; i++)
                 if (strip.contentContainer[i].ClassListContains("place-strip-card--on")) chosen.Add(i);
             return chosen;
+        }
+
+        /// <summary>The first shown control outside a scroll view that has no layout yet, or null.</summary>
+        private static Button Unlaid(VisualElement root)
+        {
+            Button found = null;
+            root.Query<Button>().ForEach(button =>
+            {
+                if (found != null || !Visible(button)) return;
+                for (VisualElement p = button.parent; p != null; p = p.parent) if (p is ScrollView) return;
+                if (float.IsNaN(button.layout.height) || button.layout.height <= 0) found = button;
+            });
+            return found;
+        }
+
+        /// <summary>Each ancestor's name, classes, inline and resolved display, and laid-out rectangle, for a failure message.</summary>
+        private static string Ancestry(VisualElement element)
+        {
+            var text = new System.Text.StringBuilder();
+            for (VisualElement e = element; e != null; e = e.parent)
+            {
+                text.Append("  ").Append(string.IsNullOrEmpty(e.name) ? e.GetType().Name : e.name)
+                    .Append(" [").Append(string.Join(" ", e.GetClasses())).Append("]")
+                    .Append(" inline ").Append(e.style.display.keyword == StyleKeyword.Undefined ? e.style.display.value.ToString() : e.style.display.keyword.ToString())
+                    .Append(", resolved ").Append(e.resolvedStyle.display)
+                    .Append(", position ").Append(e.resolvedStyle.position)
+                    .Append(", layout ").Append(e.layout)
+                    .Append('\n');
+            }
+
+            return text.ToString();
         }
 
         private static bool Visible(VisualElement element)

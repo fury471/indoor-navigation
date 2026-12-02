@@ -37,7 +37,12 @@ namespace IndoorNavigation.Adapters.AR
     /// </summary>
     public sealed class WorldMapPositionSource : MonoBehaviour, IPositionSource
     {
-        public const float StableTrackingSeconds = 2f;
+        /// <summary>
+        /// How long tracking must stay normal after relocalising before the match is checked and used:
+        /// 1 s since build 29 (2 s before, decision record 13). The match check (<see cref="CheckMatch"/>)
+        /// still rejects an implausible pose, so a shorter wait only makes a good match count sooner.
+        /// </summary>
+        public const float StableTrackingSeconds = 1f;
 
         /// <summary>While relocalising, a progress line goes to the log this often.</summary>
         public const float ProgressLogSeconds = 30f;
@@ -473,6 +478,7 @@ namespace IndoorNavigation.Adapters.AR
         /// </summary>
         public void UseRecordedMap(string areaId, PlanAlignment fitted)
         {
+            ForgetPrepared(areaId); // the map on disk is new
             RefreshDoors();
             CurrentArea = areaId; // the session holds this map now, whatever was being located before
             loadPending = false;
@@ -697,9 +703,15 @@ namespace IndoorNavigation.Adapters.AR
             if (Session == null) return;
             ReportTrackingChanges();
 
+            if (loadPending && !SessionReady) Prepare(CurrentArea); // start reading while the session starts
+
             if (loadPending && SessionReady)
             {
-                LoadMap();
+                // Build 29: the map's file is read and its corners fitted on a worker thread; the frame
+                // only deserialises and applies it once the bytes are in memory, so the camera never stalls
+                // on the disk.
+                PreparedMap map = TakePrepared(CurrentArea);
+                if (map != null) LoadMap(map);
             }
             else if (waitingForRelocalisation)
             {
@@ -711,17 +723,98 @@ namespace IndoorNavigation.Adapters.AR
             }
         }
 
-        private void LoadMap()
+        /// <summary>
+        /// A map read from disk off the main thread (build 29): its bytes, its corner record and the
+        /// corners' fit to the plan. Kept for the current area and the next one to try, so applying the
+        /// map again, or moving on to the next, does not read the disk again.
+        /// </summary>
+        private sealed class PreparedMap
+        {
+            public string Area;
+            public byte[] Bytes;
+            public AlignmentRecord Record;
+            public PlanAlignment Alignment;
+            public string Problem;
+            public CoverageRecord Coverage;
+            public Exception Error;
+        }
+
+        /// <summary>The map last given to ARKit, so the match check needs no disk read either.</summary>
+        private PreparedMap appliedMap;
+
+        private readonly Dictionary<string, System.Threading.Tasks.Task<PreparedMap>> preparing =
+            new Dictionary<string, System.Threading.Tasks.Task<PreparedMap>>(StringComparer.Ordinal);
+
+        /// <summary>Starts reading <paramref name="area"/>'s map in the background, unless it is read or being read.</summary>
+        private void Prepare(string area)
+        {
+            if (string.IsNullOrEmpty(area) || preparing.ContainsKey(area)) return;
+            IReadOnlyList<MarkerInfo> markers = areas(area)?.Markers; // venue data, read here on the main thread
+            AreaMapStore mapStore = store;
+            preparing[area] = System.Threading.Tasks.Task.Run(() =>
+            {
+                var map = new PreparedMap { Area = area };
+                try
+                {
+                    map.Bytes = mapStore.ReadMap(area);
+                    map.Record = mapStore.ReadAlignment(area, map.Bytes.Length);
+                    map.Alignment = MarkerPairing.TryFit(markers, map.Record.RecordedPlanMarkers(), map.Record.ToArMarks(), out map.Problem);
+                    map.Coverage = mapStore.ReadCoverage(area); // JsonUtility may be used from a background thread
+                }
+                catch (Exception e)
+                {
+                    map.Error = e;
+                }
+
+                return map;
+            });
+
+            // Keep the current and the next map only: each can be tens of megabytes.
+            if (preparing.Count > 2)
+            {
+                foreach (string other in new List<string>(preparing.Keys))
+                    if (other != area && other != CurrentArea) preparing.Remove(other);
+            }
+        }
+
+        /// <summary>Drops what was read for <paramref name="area"/>: its map was recorded again.</summary>
+        private void ForgetPrepared(string area)
+        {
+            if (area == null) return;
+            preparing.Remove(area);
+            if (appliedMap != null && appliedMap.Area == area) appliedMap = null;
+        }
+
+        /// <summary>The map for <paramref name="area"/> once it has been read; null while it is still being read.</summary>
+        private PreparedMap TakePrepared(string area)
+        {
+            Prepare(area);
+            if (!preparing.TryGetValue(area, out System.Threading.Tasks.Task<PreparedMap> task) || !task.IsCompleted) return null;
+            PreparedMap map = task.Result;
+            if (map.Error != null) preparing.Remove(area); // a later try reads the file again
+            return map;
+        }
+
+        /// <summary>The map rotation's next candidate after the current one, to read ahead while this one is tried.</summary>
+        private string NextInRotation()
+        {
+            if (rotation == null || rotation.Count < 2) return null;
+            IReadOnlyList<string> order = rotation.Order;
+            return order[(rotation.Index + 1) % order.Count];
+        }
+
+        private void LoadMap(PreparedMap map)
         {
             loadPending = false;
             attempts++;
             try
             {
-                byte[] bytes = store.ReadMap(CurrentArea);
-                AlignmentRecord record = store.ReadAlignment(CurrentArea, bytes.Length);
+                if (map.Error != null) throw map.Error;
+                byte[] bytes = map.Bytes;
+                AlignmentRecord record = map.Record;
                 mapRecord = record;
-                pendingAlignment = MarkerPairing.TryFit(
-                    areas(CurrentArea)?.Markers, record.RecordedPlanMarkers(), record.ToArMarks(), out string problem);
+                pendingAlignment = map.Alignment;
+                string problem = map.Problem;
                 if (pendingAlignment != null)
                 {
                     Report("position", string.Format(CultureInfo.InvariantCulture, "aligned from {0} corners, fit {1:F2} m", pendingAlignment.MarkerCount, pendingAlignment.RmsErrorMetres));
@@ -751,6 +844,7 @@ namespace IndoorNavigation.Adapters.AR
                     }
                 }
 
+                appliedMap = map;
                 appliedFrame = Time.frameCount;
                 loadStartedAt = Time.realtimeSinceStartup;
                 lastProgressLog = 0f;
@@ -759,6 +853,7 @@ namespace IndoorNavigation.Adapters.AR
                 waitingForRelocalisation = true;
                 Status = $"{CurrentArea}: relocalising (try {attempts})";
                 Report("position", $"map applied for {CurrentArea}, {bytes.Length / (1024f * 1024f):F1} MiB, try {attempts}");
+                Prepare(NextInRotation()); // read the next map while ARKit matches this one
             }
             catch (Exception e)
             {
@@ -805,6 +900,8 @@ namespace IndoorNavigation.Adapters.AR
                         PlayerPrefs.SetString(LastFoundKey, CurrentArea);
                         PlayerPrefs.Save();
                         rotation = null;
+                        foreach (string other in new List<string>(preparing.Keys))
+                            if (other != CurrentArea) preparing.Remove(other); // the read-ahead map is not needed now
                         if (pendingAlignment == null)
                         {
                             Status = $"{CurrentArea}: relocalised, but its corners can't place it; start at a door";
@@ -873,7 +970,9 @@ namespace IndoorNavigation.Adapters.AR
             try
             {
                 Vector3 camera = origin.TrackablesParent.InverseTransformPoint(cameraTransform.position);
-                CoverageRecord coverage = store.ReadCoverage(CurrentArea);
+                CoverageRecord coverage = appliedMap != null && appliedMap.Area == CurrentArea
+                    ? appliedMap.Coverage
+                    : store.ReadCoverage(CurrentArea);
                 var cells = new List<(int I, int J)>();
                 if (coverage != null && coverage.cellI != null && coverage.cellJ != null && coverage.cellPoints != null)
                 {
@@ -1239,6 +1338,10 @@ namespace IndoorNavigation.Adapters.AR
         }
 
         private void AbandonMap() => waitingForRelocalisation = false;
+
+        private void ForgetPrepared(string area)
+        {
+        }
 
         private void Track(bool force)
         {

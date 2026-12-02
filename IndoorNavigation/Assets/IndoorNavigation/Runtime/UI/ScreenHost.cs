@@ -164,7 +164,6 @@ namespace IndoorNavigation.UI
         public void Add(string screenCode, ScreenPresenter presenter)
         {
             presenters[screenCode] = presenter;
-            presenter.Root.AddToClassList("screen-host"); // build 28: screens fade in (Tokens.uss)
             ScreenPresenter.SetVisible(presenter.Root, false);
         }
 
@@ -188,7 +187,7 @@ namespace IndoorNavigation.UI
                 ScreenPresenter.DismissKeyboard(current?.Root ?? next.Root);
                 if (current != null) ScreenPresenter.SetVisible(current.Root, false);
                 ScreenPresenter.SetVisible(next.Root, true);
-                ScreenPresenter.PlayIn(next.Root, "screen-entering");
+                UiMotion.Enter(next.Root, UiMotion.Rise, UiMotion.EnterMilliseconds); // build 29: the new screen fades and rises in
                 current = next;
                 current.Shown();
             }

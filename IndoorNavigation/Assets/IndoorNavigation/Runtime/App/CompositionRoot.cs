@@ -66,6 +66,10 @@ namespace IndoorNavigation.App
         private int UiFps => config != null ? config.uiFps : DefaultUiFps;
         private int CameraFps => config != null ? config.cameraFps : DefaultUiFps;
         private int GestureFps => config != null ? config.gestureFps : 60;
+
+        /// <summary>Build 29: draws a quiet 2D screen less often (RunConfig idleSeconds, idleRenderInterval).</summary>
+        private IdleRenderPolicy idleRendering;
+        private int appliedRenderInterval = 1;
         private static readonly Color OpaqueClearColour = new Color32(0xEE, 0xF0, 0xF2, 0xFF);
 
         [SerializeField] private RunConfig config;
@@ -210,6 +214,7 @@ namespace IndoorNavigation.App
                 placeholderDirectory, placeholderRepository, position, search,
                 attitude, log, clock, study, rememberedVenue, altimeter);
             session.Changed += OnSessionChanged;
+            idleRendering = new IdleRenderPolicy(config.idleSeconds > 0 ? config.idleSeconds : 2f, config.idleRenderInterval);
             if (realPosition != null)
             {
                 realPosition.Diagnostic += session.LogExternal;
@@ -229,6 +234,10 @@ namespace IndoorNavigation.App
 
             // 3. The screens: one presenter per screen code (screen index in the blueprint).
             VisualElement root = document.rootVisualElement;
+            // Build 29: any touch counts as activity, so drawing is at full rate before the finger lifts.
+            root.RegisterCallback<PointerDownEvent>(_ => MarkActive(), TrickleDown.TrickleDown);
+            root.RegisterCallback<PointerMoveEvent>(_ => MarkActive(), TrickleDown.TrickleDown);
+            root.RegisterCallback<WheelEvent>(_ => MarkActive(), TrickleDown.TrickleDown);
             var host = new ScreenHost(session);
             host.AttachToast(root.Q<VisualElement>("app"));
             Func<IReadOnlyList<Vector2>> dots = featurePoints == null ? null : (Func<IReadOnlyList<Vector2>>)(() => featurePoints.Points);
@@ -421,6 +430,7 @@ namespace IndoorNavigation.App
 
         private void OnDestroy()
         {
+            SetRenderInterval(1); // the next scene draws every frame
             if (session != null)
             {
                 session.Changed -= OnSessionChanged;
@@ -431,9 +441,23 @@ namespace IndoorNavigation.App
             }
         }
 
+        private void MarkActive()
+        {
+            idleRendering?.MarkActive(Time.realtimeSinceStartupAsDouble);
+            SetRenderInterval(1);
+        }
+
+        private void SetRenderInterval(int interval)
+        {
+            if (appliedRenderInterval == interval) return;
+            appliedRenderInterval = interval;
+            UnityEngine.Rendering.OnDemandRendering.renderFrameInterval = interval;
+        }
+
         /// <summary>Two small platform jobs that follow the session: the camera and the remembered building.</summary>
         private void OnSessionChanged()
         {
+            if (!session.LastChangeFromPose) MarkActive(); // a new screen, state or answer: draw it at once
             // Build 26: load the language model while screen 2 is open, so the first search waits less on 3b.
             if (session.State == SessionState.Asking) onDeviceSearch?.Prewarm();
             if (session.State == SessionState.Locating)
@@ -527,7 +551,19 @@ namespace IndoorNavigation.App
                 }
             }
 
-            SetTargetFrameRate(session.View.Interacting ? GestureFps : cameraVisible ? CameraFps : UiFps);
+            // Build 29: motion runs at the gesture rate too, so a 0.22 s entrance has about 13 frames, not 7;
+            // each motion lasts at most 0.26 s, so the extra frames cost little.
+            SetTargetFrameRate(session.View.Interacting || UiMotion.Running ? GestureFps : cameraVisible ? CameraFps : UiFps);
+
+            // Build 29: a quiet 2D screen is drawn every second frame (RunConfig); touch and session keep every frame.
+            if (idleRendering != null)
+            {
+                // Spinners turn on V3 (the download) and while smart search answers: those draw every frame too.
+                bool spinning = session.State == SessionState.GettingData || session.Searching;
+                bool busy = cameraVisible || recorderOpen || spinning || session.View.Interacting || UiMotion.Running
+                    || KeyboardAvoidance.Cover() > 0.001f;
+                SetRenderInterval(idleRendering.Interval(Time.realtimeSinceStartupAsDouble, busy));
+            }
         }
 
         private static VisualElement ScreenElement(VisualElement root, string code) => root.Q<VisualElement>("screen-" + code);

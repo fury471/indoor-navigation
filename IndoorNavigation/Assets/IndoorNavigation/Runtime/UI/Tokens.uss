@@ -1538,17 +1538,21 @@ Button.locate-chip:active { background-color: var(--accent-soft); }
 .route-tag { margin: 0; padding: 2px 7px; border-radius: 9px; border-width: 1px; border-color: #9AA4B0; background-color: #FFFFFF; color: #14171F; font-size: 12px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; white-space: nowrap; }
 .route-tag--on { border-color: var(--accent); background-color: var(--accent); color: #FFFFFF; }
 
-/* Build 28 · motion. Short entrances, opacity and translate only (transforms: no new layout while they run),
-   so they cost a few repaints and then nothing. Screens fade in; overlays fade while their sheet slides up;
-   elements marked .animate-in (screen 1's fold) fade and slide in. */
-.screen-host { transition-property: opacity; transition-duration: 0.14s; transition-timing-function: ease-out; }
-.screen-host.screen-entering { opacity: 0; }
-.overlay { transition-property: opacity; transition-duration: 0.18s; transition-timing-function: ease-out; }
-.overlay > .sheet { transition-property: translate; transition-duration: 0.24s; transition-timing-function: ease-out-cubic; }
-.overlay.revealing { opacity: 0; }
-.overlay.revealing > .sheet { translate: 0 32px; }
-.animate-in { transition-property: opacity, translate; transition-duration: 0.18s, 0.22s; transition-timing-function: ease-out, ease-out-cubic; }
-.animate-in.revealing { opacity: 0; translate: 0 -8px; }
+/* Build 29 · motion. Entrances, exits and folds run in code (UiMotion.cs: UI Toolkit value animations that clear
+   their inline styles when they end). Here: press and selection feedback. A pressed control shrinks a little
+   (scale is a transform: no new layout), and a chosen chip, card or route option changes colour smoothly.
+   Each transition runs for a tenth of a second when the state changes, and then nothing runs. */
+Button, .place-strip-card, .route-choice {
+    /* An explicit resting scale. Without it the resting value is "none", and build 29's first version
+       left the 2D map's instruction card 0 pt high in the UI test, most likely a scale transition from it. */
+    scale: 1 1;
+    transition-property: scale, background-color, border-color, color;
+    transition-duration: 0.1s, 0.16s, 0.16s, 0.16s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+Button:active { scale: 0.97 0.97; }
+Button.list-row:active, .route-choice:active, .place-strip-card:active, .catalogue-card:active { scale: 0.985 0.985; }
+Button:disabled:active { scale: 1 1; }
 
 /* Build 28 · smaller chips (Fury, 2 Dec): 36 pt high, 13 px, instead of 44 pt and 14 px. Apple's guideline
    is a 44 x 44 pt hit target; the chips keep 6 pt between them, and every chip still opens the same
@@ -1573,5 +1577,7 @@ Button.locate-chip:active { background-color: var(--accent-soft); }
 .pick-chip--on { border-color: var(--accent); background-color: var(--accent); color: #FFFFFF; }
 .pick-chip > .pick-icon { flex-shrink: 0; width: 20px; height: 20px; margin: 0 6px 0 -4px; }
 .pick-chip > Label { margin: 0; padding: 0; -unity-text-align: middle-left; white-space: nowrap; }
-.pick-number { flex-shrink: 0; width: 20px; height: 20px; margin: 0 6px 0 -6px; border-radius: 10px; background-color: var(--ground); font-size: 11px; -unity-text-align: middle-center; color: var(--text); }
+/* Build 29: the number disc is a Label too, so it needs a rule at least as specific as the one above, or
+   its text is pushed to the left edge of the disc (Fury's screenshot of 2 Dec). */
+.pick-chip > .pick-number { flex-shrink: 0; width: 22px; min-width: 22px; height: 22px; margin: 0 8px 0 -6px; padding: 0; border-radius: 11px; background-color: var(--ground); font-size: 12px; -unity-text-align: middle-center; color: var(--text); }
 .pick-chip--on > .pick-number { background-color: #FFFFFF; color: var(--accent); }

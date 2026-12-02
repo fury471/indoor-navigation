@@ -221,14 +221,20 @@ namespace IndoorNavigation.UI.Screens
             moreOpen = !moreOpen;
             PlayerPrefs.SetInt(MoreOpenKey, moreOpen ? 1 : 0);
             PlayerPrefs.Save();
-            Render();
+            // Build 29: the fold opens and closes smoothly (UiMotion); Render leaves it alone while it moves.
             if (moreOpen)
             {
-                locateScroll.schedule.Execute(() =>
+                UiMotion.Expand(moreBody, () =>
                 {
                     if (moreOpen && showDoors.panel != null) locateScroll.ScrollTo(showDoors);
-                }).StartingIn(20);
+                });
             }
+            else
+            {
+                UiMotion.Collapse(moreBody);
+            }
+
+            Render();
         }
 
         private string Floor() => Session.UserFloor.ToString(CultureInfo.InvariantCulture);
