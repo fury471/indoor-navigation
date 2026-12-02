@@ -9,7 +9,9 @@
                 <ui:Label name="instruction-detail" class="small" />
             </ui:VisualElement>
         </ui:Button>
-        <ui:Label name="destination" class="ar-destination" />
+        <ui:VisualElement class="ar-destination" picking-mode="Ignore">
+            <ui:Label name="destination" class="ar-destination-text" picking-mode="Ignore" />
+        </ui:VisualElement>
         <ui:VisualElement class="spacer" picking-mode="Ignore" />
         <ui:Button name="show-tips" text="Look around slowly · Show tips" class="ar-recovery" />
         <ui:VisualElement class="spacer" picking-mode="Ignore" />
@@ -26,7 +28,9 @@
         <ui:Button name="fix-position" text="Arrows look wrong? Fix position" class="text-button ar-fix" />
         <ui:VisualElement name="ar-pin" class="ar-pin" picking-mode="Ignore">
             <ui:VisualElement name="ar-pin-icon" picking-mode="Ignore" />
-            <ui:Label name="ar-pin-label" class="ar-pin-label" picking-mode="Ignore" />
+            <ui:VisualElement class="ar-pin-pill" picking-mode="Ignore">
+                <ui:Label name="ar-pin-label" class="ar-pin-label" picking-mode="Ignore" />
+            </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

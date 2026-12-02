@@ -793,3 +793,43 @@ On the phone, check:
 5. **First fold.** Force-quit the app, open it, and on screen 1 tap "More ways to find you". It grows open the first time too.
 6. **AR label.** Navigate to Type-C cables and power adapters. The pin's dark capsule holds the whole "Type-C cables and power adapters · 8 m", wrapping to two lines if needed, centred over the pin.
 
+## Build 31 — item-aware search reasoning, bubble & capsule layout, single-route 3D miniature, portrait lock, and thermal cuts (2 Dec 2026)
+
+Reported on the iPhone (`final-012`, three screenshots):
+- "I want some device to run my VR app" read as `Looking for: Run VR app` and suggested only `VR lab` instead of `Meta Quest headsets`;
+- on screen 3b, the dark request speech bubble clipped the bottom half of its second wrapped line, and on screen D the bottom gesture hint clipped at both screen edges;
+- on screen D (`Route to Dining hall`), multiple scheduled routes appeared on the 3D miniature initially until the user interacted with it;
+- the app could rotate to landscape when iOS Portrait Orientation Lock was off;
+- the iPhone 16 Pro still ran hot.
+
+Changes:
+- **General item-aware on-device search (no domain hardcoding):**
+  - `SearchPrompt.Request` marks `PlaceKind.Object` and `PlaceKind.Item` entries as `(item)` (or `(item, <type>)`) instead of dropping generic `"place"` with no label.
+  - `CatalogueFacts.TextsOf` walks ancestor `ParentOf` spaces so items recorded inside sub-areas inherit their room's recorded domain words during `PlaceRelevance` ordering, and `OnDevicePlaceSearch` always orders places by cues (falling back to the request words if the reading step times out).
+  - `SearchPrompt.ReadingInstructions` (and `OnDeviceModelBridge.swift`'s `readingSchema`) preserves both the concrete item/device/room sought and its purpose instead of collapsing to the task verb alone; `SearchPrompt.Instructions` grounds matches against the visitor's own request first and ranks matching recorded `(item)` entries ahead of general rooms that hold them.
+  - `PlaceholderPlaceSearch` now filters out unroutable catalogue entries even when `AvoidStairs` is off, and `CommonTypes` excludes the generic `"place"` item label.
+- **Adaptable UI capsules & layout:**
+  - Wrapped padded multi-line `Label`s on 3/3b (`.bubble`), A (`.ar-destination`, `.ar-pin-pill`) and 1b (`.info-note`) inside `VisualElement` capsule containers so UI Toolkit measures wrapped height inside the padded inner width without slicing lines; added a `BlueprintUiTests` assertion guarding speech-bubble bounds.
+  - Added 16 pt horizontal margins, wrapping and a subtle ground backdrop to `.miniature-hint` on screen D, flexible wrapping to `.need-chip` on screen 4, and screen-edge horizontal clamping to `TextEditMenu`.
+- **3D miniature initial route fix:**
+  - `MiniatureRenderer.Clear()` immediately deactivates (`SetActive(false)`) and detaches old route `GameObject`s before `Object.Destroy` (which waits until end-of-frame after `LateUpdate`), and `MiniaturePresenter.Render()` builds the selected route before activating/resizing the view, so an on-demand `view.Render()` never captures a previous route option.
+- **Strict Portrait lock:**
+  - Locked orientation to Portrait in `ProjectSettings/ProjectSettings.asset` (`defaultScreenOrientation: 0`, autorotation flags off), `ConfigureMotionUsage.cs` (`UISupportedInterfaceOrientations` = `UIInterfaceOrientationPortrait`), and `CompositionRoot.Awake()`.
+- **Thermal & power cuts:**
+  - Disabled `ARSession.matchFrameRateRequested` in `App.unity` and `CompositionRoot` (ARKit was overriding `Application.targetFrameRate = 30` back to 60 fps as soon as `ARSession` started on screen 1) and verified `Application.targetFrameRate` directly in `SetTargetFrameRate`.
+  - Disabled unused 64-bit HDR colour buffers and shadow passes in `Mobile_RPAsset.asset` and `App.unity`, enabled `metalFramebufferOnly` and disabled legacy 60 Hz `accelerometerFrequency` in `ProjectSettings.asset`, and switched the miniature `RenderTexture` to a 16-bit depth buffer without HDR.
+  - Made `OnDevicePlaceSearch.Prewarm()` lazy until the user focuses screen 2's search box, stepped rendering down to 15 fps during 3b model inference (`session.Searching`), gated ARKit vertical wall-plane detection (`WantsWalls`) to `pitch >= 25°` so floor-facing walks skip plane meshing, skipped pose-only UI refreshes on screens that do not display a live pose (`ScreenHost.ShowsLivePose`), and throttled `IosAltimeter` native reads to 2 Hz.
+
+Validation:
+- All 17 `.uxml` files parse cleanly; all 9 Editor/test assemblies (including `ConfigureMotionUsage.cs` with `UNITY_EDITOR;UNITY_IOS`) and all 4 `UNITY_IOS` player assemblies compile with zero errors against Unity 6000.3.24f1.
+- **455/455 Core EditMode tests**, offline adapter test, and **36/36 Python `scan-to-plan` tests** pass; expected Unity EditMode total is **493**.
+
+Build: pending (`final-013`).
+
+On the phone, check:
+1. **Device-for-purpose search.** Ask `"I want some device to run my VR app"` (and run the 28-case RQ2 list in panel W): `Meta Quest headsets` should be suggested first with `need` keeping the device sought.
+2. **Speech bubbles & hints.** Check 3b with a two-line request (`"I want some advice to run my VR app"`): the dark bubble frames both lines cleanly with full bottom padding; check D's bottom gesture hint stays within 16 pt margins.
+3. **3D miniature with multiple routes.** Preview `Dining hall` from floor 1, switch between stairs and lift options on 5, and tap `3D`: only the single chosen route appears immediately before touching the 3D model.
+4. **Portrait lock.** Unlock iOS Portrait Orientation Lock and turn the phone sideways on V1, 1, 2, 5, B, D and A: the UI and keyboard never rotate to landscape.
+5. **Thermals.** Walk a route and run smart searches: verify sustained 30 fps camera / 15–30 fps 2D UI without 60 fps override and noticeably lower casing heat.
+

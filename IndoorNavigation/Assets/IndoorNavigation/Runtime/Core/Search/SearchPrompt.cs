@@ -28,15 +28,17 @@ namespace IndoorNavigation.Core.Search
         public const string GenericType = "place";
 
         public static string Instructions(string buildingName) =>
-            "You help a visitor find a place in one building, " + (buildingName ?? "the building") + ". "
-            + "You only know the places in the list you are given, with their numbered facts. "
-            + "Never invent a place, a fact, an opening time or a direction.\n"
+            "You help a visitor find the right place or recorded item in one building, " + (buildingName ?? "the building") + ". "
+            + "The list has rooms and spaces, and specific equipment or items marked (item) that are kept in the building. "
+            + "You only know the entries in the list, with their numbered facts. "
+            + "Never invent a place, an item, a fact, an opening time or a direction.\n"
             + "Decide one of three things:\n"
-            + "- suggest: one or more places fit the request. Give up to three, best first. For each, cite the one or two fact IDs of that same place that show why it fits.\n"
-            + "- ask: only when the best places meet different needs and the visitor's answer would change which place is best. Write one short question, a one-line reason (for example: This building has both.), and two or three short answers, each with the places it leads to.\n"
-            + "- none: no place fits. Then give up to two short things to search for instead that the list does have.\n"
-            + "Always write need: two to five plain English words for what the visitor needs. When you are given what the visitor needs, use it unless the request clearly says otherwise.\n"
-            + "Choose places by what their name, other names and facts say they offer, and how that meets the need.\n"
+            + "- suggest: one or more entries fit the visitor's request. Give up to three, best first. For each, cite the one or two fact IDs of that same entry that show why it fits.\n"
+            + "- ask: only when different entries serve genuinely different needs and the visitor's answer would change which entry is best. Write one short question, a one-line reason (for example: This building has both.), and two or three short answers, each with the entries it leads to.\n"
+            + "- none: no entry fits. Then give up to two short things to search for instead that the list does have.\n"
+            + "Judge matches against the visitor's own request first; treat any reading lines as hints, and correct them if they narrowed away what the visitor asked for. "
+            + "When the visitor asks for a device, tool or item and a recorded (item) is that kind of thing (including a specific product or model of it), suggest that (item) ahead of the general room that holds it.\n"
+            + "Always write need: two to five plain English words for what the visitor is looking for.\n"
             + "If the visitor has already answered a question, do not ask again.\n"
             + "The visitor may write in English or Swedish. Always answer in English.";
 
@@ -47,9 +49,11 @@ namespace IndoorNavigation.Core.Search
         /// </summary>
         public static string ReadingInstructions() =>
             "A visitor in a building tells you what they want, sometimes only by describing their situation. "
-            + "Work out what they need.\n"
-            + "need: two to six plain English words for what the visitor needs to do or get.\n"
-            + "helps: two to six kinds of things, services or places that would meet that need, each in one to three plain English words. "
+            + "Work out what they are actually looking to find, borrow or use.\n"
+            + "need: two to six plain English words for what the visitor wants to get, use or find. "
+            + "When they ask for a device, tool, item or room for a purpose, keep both what they want and its purpose, not only the task.\n"
+            + "helps: two to six concrete kinds of equipment, items, services or rooms that would meet that need, each in one to three plain English words. "
+            + "When they ask for a device, tool or item, list specific kinds of hardware or items first. "
             + "Think about the situation behind the request, not only its words.\n"
             + "Do not name a building, a room number or a direction. "
             + "The visitor may write in English or Swedish. Always answer in English.";
@@ -79,13 +83,16 @@ namespace IndoorNavigation.Core.Search
             {
                 text.Append(place.Id).Append(": ").Append(place.Name);
                 IReadOnlyList<string> also = CatalogueFacts.AlsoCalled(place);
-                // "place" is the labelling tool's type for an item with no category: it tells the model nothing.
+                bool isItem = place.Kind != PlaceKind.Space;
+                // "place" is the labelling tool's type for an item with no category: it tells the model nothing,
+                // whereas knowing an entry is an item distinguishes borrowable/usable equipment from a room.
                 bool typed = !string.IsNullOrWhiteSpace(place.Type) && !string.Equals(place.Type, GenericType, StringComparison.OrdinalIgnoreCase);
-                if (typed || also.Count > 0)
+                string kindLabel = isItem && typed ? "item, " + place.Type : isItem ? "item" : typed ? place.Type : null;
+                if (kindLabel != null || also.Count > 0)
                 {
                     text.Append(" (");
-                    if (typed) text.Append(place.Type);
-                    if (typed && also.Count > 0) text.Append("; ");
+                    if (kindLabel != null) text.Append(kindLabel);
+                    if (kindLabel != null && also.Count > 0) text.Append("; ");
                     if (also.Count > 0) text.Append("also called ").Append(string.Join(", ", also));
                     text.Append(')');
                 }

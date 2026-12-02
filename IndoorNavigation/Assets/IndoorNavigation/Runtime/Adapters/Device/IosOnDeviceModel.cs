@@ -45,7 +45,17 @@ namespace IndoorNavigation.Adapters.Device
         }
 #endif
 
-        public string Status => OnDeviceModel.Availability();
+        private string cachedStatus;
+
+        public string Status
+        {
+            get
+            {
+                if (cachedStatus != null && cachedStatus.StartsWith("available", StringComparison.Ordinal)) return cachedStatus;
+                cachedStatus = OnDeviceModel.Availability();
+                return cachedStatus;
+            }
+        }
 
         public bool Available => Status.StartsWith("available", StringComparison.Ordinal);
 

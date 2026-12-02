@@ -85,6 +85,7 @@ namespace IndoorNavigation.Adapters.Placeholders
             var scored = new List<(Place Place, int Score)>();
             foreach (Place place in venue.Places)
             {
+                if (venue.ApproachNodeOf(place) == null) continue;
                 if (request.AvoidStairs && !HasStepFreeRoute(venue, startNode, place)) continue;
                 int score = Score(place, text);
                 if (score > 0) scored.Add((place, score));
@@ -145,7 +146,8 @@ namespace IndoorNavigation.Adapters.Placeholders
         private static List<(Place, int)> AllPlaces(VenuePackage venue)
         {
             var all = new List<(Place, int)>();
-            foreach (Place place in venue.Places) all.Add((place, 1));
+            foreach (Place place in venue.Places)
+                if (venue.ApproachNodeOf(place) != null) all.Add((place, 1));
             return all;
         }
 

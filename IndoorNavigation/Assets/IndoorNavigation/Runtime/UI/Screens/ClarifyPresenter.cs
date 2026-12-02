@@ -21,7 +21,9 @@ namespace IndoorNavigation.UI.Screens
         private const int DotCount = 3;
         private const long DotMilliseconds = 300;
 
+        private readonly VisualElement requestBubble;
         private readonly Label request;
+        private readonly VisualElement answerBubble;
         private readonly Label answer;
         private readonly VisualElement loading;
         private readonly VisualElement skeletons;
@@ -41,7 +43,9 @@ namespace IndoorNavigation.UI.Screens
 
         public ClarifyPresenter(VisualElement root, AppSession session) : base(root, session)
         {
+            requestBubble = Find<VisualElement>("request-bubble");
             request = Find<Label>("request");
+            answerBubble = Find<VisualElement>("answer-bubble");
             answer = Find<Label>("answer");
             loading = Find<VisualElement>("loading");
             skeletons = Find<VisualElement>("skeletons");
@@ -91,12 +95,13 @@ namespace IndoorNavigation.UI.Screens
         public override void Render()
         {
             request.text = Session.RequestText ?? "";
+            SetVisible(requestBubble, !string.IsNullOrEmpty(request.text));
             bool searching = Session.Searching;
             bool asking = !searching && Session.Answer != null && Session.Answer.Kind == SearchAnswerKind.Question;
             bool refining = !searching && Session.Refining;
 
             answer.text = Session.LastAnswerText ?? "";
-            SetVisible(answer, searching && Session.LastAnswerText != null);
+            SetVisible(answerBubble, searching && !string.IsNullOrEmpty(Session.LastAnswerText));
             SetVisible(loading, searching);
             SetVisible(skeletons, searching);
             SetVisible(takes, searching);

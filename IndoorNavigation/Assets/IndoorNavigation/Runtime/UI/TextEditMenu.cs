@@ -116,11 +116,24 @@ namespace IndoorNavigation.UI
             bool below = field.worldBound.yMin - (root.panel?.visualTree.worldBound.yMin ?? 0) < RoomAbove;
             menu.EnableInClassList(BelowClass, below);
             // Above the field's top edge, or below its bottom edge: positioned against the field's own height.
+            menu.style.left = 8f;
             menu.style.bottom = below ? (StyleLength)StyleKeyword.Auto : new StyleLength(Length.Percent(100));
             menu.style.top = below ? new StyleLength(Length.Percent(100)) : (StyleLength)StyleKeyword.Auto;
             field.hierarchy.Add(menu);
             field.RegisterCallback<ChangeEvent<string>>(OnTyped);
+            menu.schedule.Execute(ClampToScreen);
             UiMotion.Enter(menu, below ? -6f : 6f, 140);
+        }
+
+        private void ClampToScreen()
+        {
+            if (owner == null || menu.panel == null) return;
+            Rect panelBounds = menu.panel.visualTree.worldBound;
+            Rect fieldBounds = owner.worldBound;
+            Rect menuBounds = menu.worldBound;
+            if (panelBounds.width < 1f || menuBounds.width < 1f) return;
+            float desiredWorldX = Mathf.Clamp(fieldBounds.xMin + 8f, panelBounds.xMin + 8f, Mathf.Max(panelBounds.xMin + 8f, panelBounds.xMax - menuBounds.width - 8f));
+            menu.style.left = desiredWorldX - fieldBounds.xMin;
         }
 
         /// <summary>Closes the menu, if it is open.</summary>

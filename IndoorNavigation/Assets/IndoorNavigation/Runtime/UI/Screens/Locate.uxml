@@ -34,7 +34,9 @@
                     </ui:VisualElement>
                     <ui:Label name="status" class="small" />
                 </ui:VisualElement>
-                <ui:Label name="mapped-note" class="small info-note" />
+                <ui:VisualElement name="mapped-note-box" class="info-note">
+                    <ui:Label name="mapped-note" class="small info-note-text" />
+                </ui:VisualElement>
                 <ui:VisualElement name="floor-section" class="locate-doors animate-in">
                     <ui:VisualElement name="floor-list" class="locate-door-list" />
                 </ui:VisualElement>

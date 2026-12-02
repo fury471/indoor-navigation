@@ -36,6 +36,13 @@ namespace IndoorNavigation.Editor
             {
                 plist.root.SetString("NSCameraUsageDescription", CameraUsageFallback);
             }
+
+            // Lock the exported iOS app strictly to portrait, matching PlayerSettings and Screen.orientation.
+            PlistElementArray orientations = plist.root.CreateArray("UISupportedInterfaceOrientations");
+            orientations.AddString("UIInterfaceOrientationPortrait");
+            PlistElementArray ipadOrientations = plist.root.CreateArray("UISupportedInterfaceOrientations~ipad");
+            ipadOrientations.AddString("UIInterfaceOrientationPortrait");
+            plist.root.SetBoolean("UIRequiresFullScreen", true);
             plist.WriteToFile(plistPath);
 
             string projectPath = PBXProject.GetPBXProjectPath(exportPath);

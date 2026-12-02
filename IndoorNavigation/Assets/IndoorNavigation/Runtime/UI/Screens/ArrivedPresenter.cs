@@ -58,8 +58,11 @@ namespace IndoorNavigation.UI.Screens
             checkedOn.text = Session.Destination.LastChecked == null ? "" : Wording.Checked(Session.Destination.LastChecked);
             SetVisible(checkedOn, Session.Destination.LastChecked != null);
             ShowPhoto(Session.Destination.Photo);
-            map.Show(Session.Venue, Session.Route, Session.Venue.FloorOf(Session.Destination),
-                Session.PositionState == PositionState.Found ? Session.Pose : Session.LastKnownPose, Session.NextNodeIndex);
+            if (photoTexture == null)
+            {
+                map.Show(Session.Venue, Session.Route, Session.Venue.FloorOf(Session.Destination),
+                    Session.PositionState == PositionState.Found ? Session.Pose : Session.LastKnownPose, Session.NextNodeIndex);
+            }
         }
 
         /// <summary>

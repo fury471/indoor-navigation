@@ -13,6 +13,7 @@ Min mobil har dött | type-c-cables-and-power-adapters | Swedish, cables, only t
 I forgot my USB-C cable at home | type-c-cables-and-power-adapters | cables
 I want to try virtual reality | meta-quest-headsets, vr-lab, vr-lab-east | headsets or the lab
 Can I borrow a VR headset? | meta-quest-headsets | headsets
+I want some device to run my VR app | meta-quest-headsets | headsets, device for a purpose
 I'm hungry | restaurant, dining-hall, restaurant-reception | food, need not named
 Where can I get lunch? | restaurant, dining-hall, restaurant-reception | food
 Somewhere to sit down and eat my own food | dining-hall, restaurant | dining hall

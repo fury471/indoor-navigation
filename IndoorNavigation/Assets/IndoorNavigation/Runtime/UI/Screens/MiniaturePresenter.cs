@@ -110,8 +110,11 @@ namespace IndoorNavigation.UI.Screens
 
         public override void Render()
         {
-            UpdateActive();
-            if (Session.Route == null || Session.Destination == null) return;
+            if (Session.Screen != ScreenCodes.Miniature3D || Session.Route == null || Session.Destination == null)
+            {
+                UpdateActive();
+                return;
+            }
 
             destination.text = Session.Destination.Name;
             bool navigating = Session.State == SessionState.Navigating;
@@ -127,17 +130,22 @@ namespace IndoorNavigation.UI.Screens
                 : Wording.Where(Session.Venue, Session.Destination) + " · " + Wording.Metres(Session.Route.LengthMetres) + via;
 
             PlanPose? you = Session.PositionState == PositionState.Found ? Session.Pose : Session.LastKnownPose;
-            if (!NeedsRebuild(you)) return;
+            bool rebuilt = NeedsRebuild(you);
+            if (rebuilt)
+            {
+                builtVenue = Session.Venue;
+                builtRoute = Session.Route;
+                builtFloor = Session.UserFloor;
+                builtPose = you;
+                int? destinationFloor = Session.Route.End.Floor;
+                model = MiniatureBuilder.Build(Session.Venue, Session.Route, you, Session.UserFloor, destinationFloor);
+                view?.Show(model);
+                MakeLabels();
+            }
 
-            builtVenue = Session.Venue;
-            builtRoute = Session.Route;
-            builtFloor = Session.UserFloor;
-            builtPose = you;
-            int? destinationFloor = Session.Route.End.Floor;
-            model = MiniatureBuilder.Build(Session.Venue, Session.Route, you, Session.UserFloor, destinationFloor);
-            view?.Show(model);
-            MakeLabels();
-            AfterCameraMoved();
+            bool wasShown = shown;
+            UpdateActive();
+            if (rebuilt || !wasShown) AfterCameraMoved();
         }
 
         private bool NeedsRebuild(PlanPose? you)

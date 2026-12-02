@@ -21,6 +21,8 @@ namespace IndoorNavigation.Adapters.Device
         [DllImport("__Internal")] private static extern int INAltimeter_Read(out double metres, out double seconds);
 #endif
 
+        private const float PollSeconds = 0.5f;
+        private float nextPollAt;
         private double lastSeconds = -1;
         private int lastState = int.MinValue;
 
@@ -46,6 +48,9 @@ namespace IndoorNavigation.Adapters.Device
         {
 #if UNITY_IOS && !UNITY_EDITOR
             if (!Available) return;
+            float now = Time.realtimeSinceStartup;
+            if (now < nextPollAt) return;
+            nextPollAt = now + PollSeconds;
             int state = INAltimeter_Read(out double metres, out double seconds);
             if (state != lastState)
             {

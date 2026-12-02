@@ -920,11 +920,15 @@
 
 .miniature-hint {
     position: absolute;
-    left: 0;
-    right: 0;
+    left: 16px;
+    right: 16px;
     bottom: 10px;
+    padding: 4px 10px;
+    border-radius: 10px;
+    background-color: rgba(238, 240, 242, 0.88);
     color: var(--muted);
     font-size: 12px;
+    white-space: normal;
     -unity-text-align: middle-center;
 }
 
@@ -1060,13 +1064,19 @@
     translate: -50% 0;
 }
 
-.ar-pin-label {
+.ar-pin-pill {
     margin-top: 4px;
     padding: 4px 10px;
+    max-width: 100%;
     border-radius: 12px;
+    background-color: rgba(20, 23, 31, 0.86);
+}
+
+.ar-pin-label {
+    margin: 0;
+    padding: 0;
     white-space: normal;
     -unity-text-align: middle-center;
-    background-color: rgba(20, 23, 31, 0.86);
     color: #FFFFFF;
     font-size: 13px;
     -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal;
@@ -1230,7 +1240,8 @@
 .first-tip-option { flex-grow: 1; flex-basis: 0; padding: 16px 10px; margin: 0 4px; border-radius: 16px; background-color: var(--ground); }
 .first-tip-option > Label { white-space: normal; margin: 4px 0; }
 .ar-screen > .instruction-card { margin: 0 0 12px 0; }
-.ar-destination { align-self: flex-start; max-width: 90%; border-radius: 16px; padding: 8px 14px; background-color: var(--text); color: #FFFFFF; font-size: 13px; white-space: normal; }
+.ar-destination { flex-shrink: 0; align-self: flex-start; max-width: 90%; border-radius: 16px; padding: 8px 14px; background-color: var(--text); }
+.ar-destination-text { margin: 0; padding: 0; color: #FFFFFF; font-size: 13px; white-space: normal; }
 .ar-bottom { align-items: flex-end; flex-shrink: 0; }
 .ar-controls .map-control { width: 48px; height: 48px; border-radius: 24px; margin-bottom: 10px; }
 .minimap-button { width: 148px; height: 148px; padding: 0; margin: 0 0 12px 0; border-width: 2px; border-color: var(--surface); border-radius: 24px; overflow: hidden; }
@@ -1338,7 +1349,7 @@ Button.list-row:active { background-color: var(--accent-soft); }
 
 /* Build 19, after the first Unity render: titles keep the row's full width, so they wrap only when they must. */
 .list-row--on > .number-tile { background-color: var(--surface); }
-.map-status { white-space: nowrap; }
+.map-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Build 23 · toast (B4, E2, F, G, H): one line at the top, above every screen, asking nothing. */
 .toast-layer { position: absolute; left: 16px; right: 16px; bottom: 140px; align-items: center; }
@@ -1406,7 +1417,8 @@ Button.list-row:active { background-color: var(--accent-soft); }
 .locate-warning { align-items: flex-start; padding: 12px; margin-bottom: 10px; }
 .locate-warning-text { flex-shrink: 1; flex-grow: 1; }
 .locate-warning-text > .small { margin-top: 2px; white-space: normal; }
-.info-note { margin: 0 0 12px 0; padding: 10px 12px; border-radius: 14px; background-color: var(--ground); white-space: normal; }
+.info-note { flex-shrink: 0; margin: 0 0 12px 0; padding: 10px 12px; border-radius: 14px; background-color: var(--ground); }
+.info-note-text { margin: 0; padding: 0; white-space: normal; }
 
 /* "More ways to find you": one row that folds the floor, the area and the doors (build 24). */
 .more-toggle { flex-direction: row; align-items: center; min-height: 48px; margin: 10px 0 0 0; padding: 8px 2px 4px 2px; border-width: 0; border-top-width: 1px; border-color: var(--border); border-radius: 0; background-color: rgba(0, 0, 0, 0); }
@@ -1475,11 +1487,13 @@ Button.locate-chip:active { background-color: var(--accent-soft); }
 .request-row-field { flex-grow: 1; flex-shrink: 1; margin-bottom: 0; }
 .request-row > .text-button { height: 48px; min-height: 48px; margin: 0 0 0 6px; -unity-text-align: middle-center; }
 .header-title { margin: 0; flex-shrink: 1; }
-.bubble { align-self: flex-end; max-width: 82%; margin: 4px 0 12px 0; padding: 12px 16px; border-radius: 18px; border-bottom-right-radius: 6px; background-color: #14171F; color: #FFFFFF; font-size: 15px; white-space: normal; }
-.loading-card { align-self: flex-start; align-items: center; padding: 14px 16px; }
+.bubble { flex-shrink: 0; align-self: flex-end; max-width: 82%; margin: 4px 0 12px 0; padding: 12px 16px; border-radius: 18px; border-bottom-right-radius: 6px; background-color: #14171F; }
+.bubble-text { margin: 0; padding: 0; color: #FFFFFF; font-size: 15px; white-space: normal; }
+.loading-card { flex-shrink: 0; align-self: flex-start; max-width: 100%; align-items: center; padding: 14px 16px; }
 .dots { flex-shrink: 0; margin-right: 12px; }
 .dot { width: 8px; height: 8px; margin-right: 4px; border-radius: 4px; background-color: #C9CDD3; }
 .dot--on { background-color: var(--accent); }
+.loading-copy { flex-shrink: 1; min-width: 0; }
 .loading-copy > Label { margin: 0; white-space: normal; }
 .skeleton-card { align-items: center; padding: 16px; }
 .skeleton-tile { flex-shrink: 0; width: 44px; height: 44px; margin-right: 12px; border-radius: 14px; background-color: var(--ground); }
@@ -1504,10 +1518,10 @@ Button.locate-chip:active { background-color: var(--accent-soft); }
 .banner-icon { flex-shrink: 0; margin: -2px 8px 0 0; }
 .banner-text { flex-shrink: 1; margin: 0; white-space: normal; color: var(--text); }
 .need-row { flex-shrink: 0; align-items: center; margin: 0 0 4px 0; }
-.need-row > .small { margin: 0 8px 0 0; }
-.need-chip { min-height: 44px; margin: 0; padding: 4px 8px 4px 14px; border-width: 0; border-radius: 22px; background-color: var(--accent-soft); align-items: center; }
-.need-text { margin: 0; padding: 0; font-size: 14px; color: var(--accent); -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; }
-.need-close { flex-shrink: 0; margin-left: 2px; }
+.need-row > .small { flex-shrink: 0; margin: 0 8px 0 0; }
+.need-chip { flex-shrink: 1; min-width: 0; height: auto; min-height: 44px; margin: 0; padding: 4px 8px 4px 14px; border-width: 0; border-radius: 22px; background-color: var(--accent-soft); align-items: center; }
+.need-text { flex-shrink: 1; min-width: 0; margin: 0; padding: 0; font-size: 14px; color: var(--accent); white-space: normal; -unity-text-align: middle-left; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; }
+.need-close { flex-shrink: 0; margin-left: 4px; }
 .count-label { flex-shrink: 0; margin: 8px 0 8px 0; }
 .suggestion-card { min-height: 0; }
 .suggestion-head { align-items: flex-start; }
@@ -1566,12 +1580,16 @@ Button:disabled:active { scale: 1 1; }
 .common-chip, .area-chip, .floor-chip, .door-chip, .pick-chip {
     height: 36px;
     min-height: 36px;
+    max-width: 100%;
     padding: 0 12px;
     margin: 0 6px 6px 0;
     border-radius: 18px;
     font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
-.need-chip { min-height: 36px; padding: 2px 6px 2px 12px; border-radius: 18px; }
+.need-chip { height: auto; min-height: 36px; padding: 4px 8px 4px 12px; border-radius: 18px; }
 .need-text { font-size: 13px; }
 
 /* Build 28 · places that overlap on the map are one pin with a count; tapping it lists them as chips. */
@@ -1606,12 +1624,12 @@ Button:disabled:active { scale: 1 1; }
     height: 44px;
     min-height: 44px;
     margin: 0;
-    padding: 0 14px;
+    padding: 0 12px;
     border-width: 0;
     border-radius: 0;
     background-color: rgba(0, 0, 0, 0);
     color: #FFFFFF;
-    font-size: 15px;
+    font-size: 14px;
     -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Regular.ttf"); -unity-font-style: normal;
     -unity-text-align: middle-center;
     white-space: nowrap;

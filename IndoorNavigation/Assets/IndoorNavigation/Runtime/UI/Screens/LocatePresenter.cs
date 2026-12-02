@@ -42,6 +42,7 @@ namespace IndoorNavigation.UI.Screens
         private readonly VisualElement progress;
         private readonly VisualElement progressFill;
         private readonly Label status;
+        private readonly VisualElement mappedNoteBox;
         private readonly Label mappedNote;
         private readonly ScrollView locateScroll;
         private readonly VisualElement floorSection;
@@ -91,6 +92,7 @@ namespace IndoorNavigation.UI.Screens
             progress = Find<VisualElement>("progress");
             progressFill = Find<VisualElement>("progress-fill");
             status = Find<Label>("status");
+            mappedNoteBox = Find<VisualElement>("mapped-note-box");
             mappedNote = Find<Label>("mapped-note");
             locateScroll = Find<ScrollView>("locate-scroll");
             floorSection = Find<VisualElement>("floor-section");
@@ -174,7 +176,7 @@ namespace IndoorNavigation.UI.Screens
             SetVisible(hint, hint.text.Length > 0 && !reminder);
             RenderProgress(searching && !reminder); // 1b has its own card instead of the bar
             mappedNote.text = "Only the mapped part of " + (Session.Venue?.Name ?? "the building") + " works. Outside it, choose your position on the map.";
-            SetVisible(mappedNote, reminder);
+            SetVisible(mappedNoteBox, reminder);
 
             SetVisible(floorSection, choosingFloor);
             if (choosingFloor)

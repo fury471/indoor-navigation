@@ -88,6 +88,8 @@ namespace IndoorNavigation.App
             cameraObject.layer = Layer;
             view = cameraObject.AddComponent<Camera>();
             view.enabled = false;
+            view.allowHDR = false;
+            view.allowMSAA = true;
             view.clearFlags = CameraClearFlags.SolidColor;
             view.backgroundColor = Background;
             view.cullingMask = 1 << Layer;
@@ -132,7 +134,7 @@ namespace IndoorNavigation.App
                 Destroy(texture);
             }
 
-            texture = new RenderTexture(width, height, 24) { name = "Miniature", antiAliasing = 2 };
+            texture = new RenderTexture(width, height, 16) { name = "Miniature", antiAliasing = 2 };
             texture.Create();
             ClearTexture();
             view.targetTexture = texture;
@@ -339,9 +341,20 @@ namespace IndoorNavigation.App
 
         private void Clear()
         {
-            foreach (GameObject piece in pieces) Destroy(piece);
+            // Object.Destroy waits until the end of the frame (after LateUpdate), so old pieces must be
+            // deactivated and detached at once or an on-demand view.Render() in the same frame draws both routes.
+            foreach (GameObject piece in pieces)
+            {
+                if (piece == null) continue;
+                piece.SetActive(false);
+                piece.transform.SetParent(null, false);
+                Destroy(piece);
+            }
             pieces.Clear();
-            foreach (Mesh mesh in meshes) Destroy(mesh);
+            foreach (Mesh mesh in meshes)
+            {
+                if (mesh != null) Destroy(mesh);
+            }
             meshes.Clear();
         }
 

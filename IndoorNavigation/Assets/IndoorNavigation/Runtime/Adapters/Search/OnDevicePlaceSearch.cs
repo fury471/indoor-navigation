@@ -62,7 +62,7 @@ namespace IndoorNavigation.Adapters.Search
         public const double TimeoutSeconds = 10.0;
 
         /// <summary>The first step's share of that time; a later reading is skipped.</summary>
-        public const double ReadingSeconds = 3.0;
+        public const double ReadingSeconds = 3.5;
 
         private readonly Func<VenuePackage> currentVenue;
         private readonly ILanguageModel model;
@@ -103,8 +103,8 @@ namespace IndoorNavigation.Adapters.Search
             var facts = new CatalogueFacts(venue, request.AvoidStairs ? (Func<Place, bool>)(p => StepFree(venue, start, p)) : null);
             if (facts.Places.Count == 0) return SearchAnswer.NoMatch(SearchPrompt.NoMatchText(null));
 
-            if (reading != null && !reading.IsEmpty)
-                facts.Reorder(PlaceRelevance.Order(facts.Places, facts.TextsOf, reading.Cues(request.Text)));
+            IEnumerable<string> cues = reading != null && !reading.IsEmpty ? reading.Cues(request.Text) : new[] { request.Text ?? "" };
+            facts.Reorder(PlaceRelevance.Order(facts.Places, facts.TextsOf, cues));
 
             bool allowQuestion = string.IsNullOrWhiteSpace(request.Answer) && !request.Widen;
             string instructions = SearchPrompt.Instructions(venue.Name);

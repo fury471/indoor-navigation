@@ -279,7 +279,7 @@ namespace IndoorNavigation.Tests.UI
                 search.NextAnswer = SearchAnswerKind.Question;
                 var pauseSearch = new TaskCompletionSource<bool>();
                 search.PauseNext = pauseSearch;
-                asking = session.AskAsync(realPlan ? "toilet" : "I need a charger");
+                asking = session.AskAsync(realPlan ? "I want some device to run my VR app" : "I need a charger to power my phone");
                 try
                 {
                     Assert.IsTrue(session.Searching);
@@ -476,16 +476,24 @@ namespace IndoorNavigation.Tests.UI
                 Assert.LessOrEqual(bounds.yMax, size.y + 1, name + ": below screen " + button.name);
                 Assert.GreaterOrEqual(bounds.xMin, -1, name + ": left edge " + button.name);
                 Assert.LessOrEqual(bounds.xMax, size.x + 1, name + ": right edge " + button.name);
-                if (button.ClassListContains("map-control"))
-                {
-                    for (VisualElement p = button.parent; p != null; p = p.parent)
+                    if (button.ClassListContains("map-control"))
                     {
-                        if (!p.ClassListContains("map")) continue;
-                        Assert.GreaterOrEqual(bounds.yMin, p.worldBound.yMin, name + ": map control clipped at top: " + button.name);
-                        Assert.LessOrEqual(bounds.yMax, p.worldBound.yMax, name + ": map control clipped at bottom: " + button.name);
-                        break;
+                        for (VisualElement p = button.parent; p != null; p = p.parent)
+                        {
+                            if (!p.ClassListContains("map")) continue;
+                            Assert.GreaterOrEqual(bounds.yMin, p.worldBound.yMin, name + ": map control clipped at top: " + button.name);
+                            Assert.LessOrEqual(bounds.yMax, p.worldBound.yMax, name + ": map control clipped at bottom: " + button.name);
+                            break;
+                        }
                     }
-                }
+                });
+            root.Query(className: "bubble").ForEach(bubble =>
+            {
+                if (!Visible(bubble)) return;
+                Label text = bubble.Q<Label>(className: "bubble-text");
+                if (text == null || string.IsNullOrEmpty(text.text)) return;
+                Assert.GreaterOrEqual(bubble.worldBound.yMax, text.worldBound.yMax + 8f, name + ": speech bubble clips wrapped text at bottom.");
+                Assert.GreaterOrEqual(bubble.worldBound.xMax, text.worldBound.xMax + 8f, name + ": speech bubble clips wrapped text at right.");
             });
             RenderTexture previous = RenderTexture.active;
             RenderTexture.active = target;

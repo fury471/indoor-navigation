@@ -34,6 +34,7 @@ namespace IndoorNavigation.Core.Search
         /// <summary>Facts longer than this are cut at a word: the on-device model has a small context.</summary>
         public const int MaxFactLength = 140;
 
+        private readonly VenuePackage venue;
         private readonly Dictionary<string, List<SearchFact>> byPlace = new Dictionary<string, List<SearchFact>>(StringComparer.Ordinal);
         private readonly Dictionary<string, SearchFact> byId = new Dictionary<string, SearchFact>(StringComparer.Ordinal);
         private readonly List<Place> places = new List<Place>();
@@ -41,7 +42,7 @@ namespace IndoorNavigation.Core.Search
         /// <param name="include">Which places may be suggested, such as only step-free ones; null for all with a route.</param>
         public CatalogueFacts(VenuePackage venue, Func<Place, bool> include = null)
         {
-            if (venue == null) throw new ArgumentNullException(nameof(venue));
+            this.venue = venue ?? throw new ArgumentNullException(nameof(venue));
             foreach (Place place in venue.Places)
             {
                 if (venue.ApproachNodeOf(place) == null) continue; // the app could not route there
@@ -78,14 +79,23 @@ namespace IndoorNavigation.Core.Search
             places.AddRange(order);
         }
 
-        /// <summary>Everything recorded about a place in words, for ranking: name, type, keywords and facts.</summary>
+        /// <summary>
+        /// Everything recorded about a place in words, for ranking: name, type, kind, keywords, facts
+        /// and the names and keywords of the parent spaces it sits inside.
+        /// </summary>
         public IEnumerable<string> TextsOf(Place place)
         {
             if (place == null) yield break;
             yield return place.Name;
-            yield return place.Type;
+            if (!string.Equals(place.Type, SearchPrompt.GenericType, StringComparison.OrdinalIgnoreCase)) yield return place.Type;
+            if (place.Kind != PlaceKind.Space) yield return "item";
             foreach (string keyword in place.Keywords ?? Array.Empty<string>()) yield return keyword;
             foreach (SearchFact fact in FactsOf(place.Id)) yield return fact.Text;
+            for (Place ancestor = venue.ParentOf(place); ancestor != null; ancestor = venue.ParentOf(ancestor))
+            {
+                yield return ancestor.Name;
+                foreach (string keyword in ancestor.Keywords ?? Array.Empty<string>()) yield return keyword;
+            }
         }
 
         /// <summary>

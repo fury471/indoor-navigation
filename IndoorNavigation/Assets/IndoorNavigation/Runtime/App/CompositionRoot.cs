@@ -114,6 +114,16 @@ namespace IndoorNavigation.App
         private bool showDoorsInAr;
         private float nextOverlayAt;
 
+        private void Awake()
+        {
+            // Keep the app strictly portrait even when iOS Portrait Orientation Lock is off.
+            Screen.autorotateToPortrait = true;
+            Screen.autorotateToPortraitUpsideDown = false;
+            Screen.autorotateToLandscapeLeft = false;
+            Screen.autorotateToLandscapeRight = false;
+            Screen.orientation = ScreenOrientation.Portrait;
+        }
+
         private void Start()
         {
             Debug.Log("[IndoorNavigation] Composition root started");
@@ -247,6 +257,7 @@ namespace IndoorNavigation.App
             host.Add(ScreenCodes.MarkDoor, new MarkDoorPresenter(ScreenElement(root, "1b"), session));
             host.Add(ScreenCodes.SetOnMap, new SetOnMapPresenter(ScreenElement(root, "1c"), session));
             host.Add(ScreenCodes.Ask, new AskPresenter(ScreenElement(root, "2"), session));
+            ScreenElement(root, "2")?.Q<TextField>("request")?.RegisterCallback<FocusInEvent>(_ => onDeviceSearch?.Prewarm());
             host.Add(ScreenCodes.Clarify, new ClarifyPresenter(ScreenElement(root, "3"), session));
             host.Add(ScreenCodes.Suggestions, new SuggestionsPresenter(ScreenElement(root, "4"), session));
             host.Add(ScreenCodes.Preview, new PreviewPresenter(ScreenElement(root, "5"), session));
@@ -360,9 +371,11 @@ namespace IndoorNavigation.App
             if (overlay == null) return;
             // Always show the corner just marked, including the first half of a door. No saved
             // alignment or developer toggle is needed. LateUpdate follows AR trackable updates.
-            // Build 22: ARKit looks for walls only while the route is followed, and never while recording.
+            // Build 22: ARKit looks for walls only while the route is followed and the camera is tilted up enough to see walls.
             bool recording = mapRecorder != null && (mapRecorder.IsRecording || mapRecorder.IsTesting);
-            realPositionSource.WantsWalls = !recording && !session.CameraDenied && !session.AwaitingFloorChange && session.State == SessionState.Navigating;
+            bool seesWalls = arCamera == null || ArCameraAttitude.PitchFromForward(arCamera.forward) >= 25.0;
+            realPositionSource.WantsWalls = !recording && !session.CameraDenied && !session.AwaitingFloorChange
+                && session.State == SessionState.Navigating && seesWalls;
             // Build 24: the dots only while the room is being matched on screen 1, or the position is uncertain in AR (F2).
             bool matching = session.Screen == ScreenCodes.Locate && !session.CameraDenied && session.TryingMap
                 && !session.ChoosingFloor && session.LocateHint != LocateHint.UseDoor;
@@ -458,8 +471,6 @@ namespace IndoorNavigation.App
         private void OnSessionChanged()
         {
             if (!session.LastChangeFromPose) MarkActive(); // a new screen, state or answer: draw it at once
-            // Build 26: load the language model while screen 2 is open, so the first search waits less on 3b.
-            if (session.State == SessionState.Asking) onDeviceSearch?.Prewarm();
             if (session.State == SessionState.Locating)
             {
                 if (arSession != null && !arSession.activeSelf)
@@ -481,6 +492,8 @@ namespace IndoorNavigation.App
         {
             mainArCamera = arCamera != null ? arCamera.GetComponent<Camera>() : Camera.main;
             if (mainArCamera == null) return;
+            mainArCamera.allowHDR = false;
+            mainArCamera.allowMSAA = false;
             savedClearFlags = mainArCamera.clearFlags;
             savedBackgroundColour = mainArCamera.backgroundColor;
             savedCullingMask = mainArCamera.cullingMask & ~(1 << MiniatureRenderer.Layer);
@@ -490,7 +503,7 @@ namespace IndoorNavigation.App
 
         private void SetTargetFrameRate(int fps)
         {
-            if (appliedTargetFps == fps) return;
+            if (appliedTargetFps == fps && Application.targetFrameRate == fps) return;
             appliedTargetFps = fps;
             Application.targetFrameRate = fps;
         }
@@ -552,15 +565,17 @@ namespace IndoorNavigation.App
             }
 
             // Build 29: motion runs at the gesture rate too, so a 0.22 s entrance has about 13 frames, not 7;
-            // each motion lasts at most 0.26 s, so the extra frames cost little.
-            SetTargetFrameRate(session.View.Interacting || UiMotion.Running ? GestureFps : cameraVisible ? CameraFps : UiFps);
+            // while the on-device model runs on 3b (session.Searching), step down to 15 fps so the GPU yields
+            // thermal headroom to the Neural Engine (3b's dots step once every 300 ms).
+            bool interactive = session.View.Interacting || UiMotion.Running;
+            bool quietModelRun = session.Searching && !interactive && !cameraVisible && KeyboardAvoidance.Cover() <= 0.001f;
+            SetTargetFrameRate(interactive ? GestureFps : cameraVisible ? CameraFps : quietModelRun ? 15 : UiFps);
 
             // Build 29: a quiet 2D screen is drawn every second frame (RunConfig); touch and session keep every frame.
             if (idleRendering != null)
             {
-                // Spinners turn on V3 (the download) and while smart search answers: those draw every frame too.
-                bool spinning = session.State == SessionState.GettingData || session.Searching;
-                bool busy = cameraVisible || recorderOpen || spinning || session.View.Interacting || UiMotion.Running
+                bool spinning = session.State == SessionState.GettingData;
+                bool busy = cameraVisible || recorderOpen || spinning || interactive
                     || KeyboardAvoidance.Cover() > 0.001f;
                 SetRenderInterval(idleRendering.Interval(Time.realtimeSinceStartupAsDouble, busy));
             }
@@ -584,6 +599,8 @@ namespace IndoorNavigation.App
             if (xrOrigin == null) throw new InvalidOperationException("Position is Real, so set XR Origin on CompositionRoot.");
             if (arCamera == null) throw new InvalidOperationException("Position is Real, so set AR Camera on CompositionRoot.");
             if (raycastManager == null) throw new InvalidOperationException("Position is Real, so add an AR Raycast Manager to the XR Origin and set it on CompositionRoot.");
+            // Keep Unity's render loop under our own thermal frame-rate policy instead of ARKit forcing 60 fps.
+            component.matchFrameRateRequested = false;
             return component;
         }
 
@@ -654,7 +671,9 @@ namespace IndoorNavigation.App
             string full = Path.GetFullPath(Path.Combine(root, relativePath));
             if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !File.Exists(full)) return null;
             var texture = new Texture2D(2, 2);
-            return texture.LoadImage(File.ReadAllBytes(full)) ? texture : null;
+            if (texture.LoadImage(File.ReadAllBytes(full))) return texture;
+            Destroy(texture);
+            return null;
         }
 
         /// <summary>Whether the package in this folder is IKDC's, for the Editor's placeholder start and doors.</summary>

@@ -68,6 +68,7 @@ private enum OnDeviceSearch {
     }
 
     static func prewarm(_ instructions: String) {
+        if ready[instructions] != nil { return }
         let s = LanguageModelSession(instructions: instructions)
         if #available(iOS 26.4, *) {
             s.prewarm(promptPrefix: nil)
@@ -79,9 +80,9 @@ private enum OnDeviceSearch {
     // order they're declared", so the need is written first and the helpful things follow from it.
     static func readingSchema() throws -> GenerationSchema {
         let text = DynamicGenerationSchema(type: String.self, guides: [])
-        let reading = DynamicGenerationSchema(name: "RequestReading", description: "What the visitor needs", properties: [
-            DynamicGenerationSchema.Property(name: "need", description: "Two to six words for what the visitor needs to do or get", schema: text, isOptional: false),
-            DynamicGenerationSchema.Property(name: "helps", description: "Kinds of things, services or places that would meet the need",
+        let reading = DynamicGenerationSchema(name: "RequestReading", description: "What the visitor is looking to find, borrow or use", properties: [
+            DynamicGenerationSchema.Property(name: "need", description: "Two to six words for what item, equipment, service or space the visitor wants, and its purpose", schema: text, isOptional: false),
+            DynamicGenerationSchema.Property(name: "helps", description: "Concrete kinds of equipment, items, services or rooms that would meet that need",
                 schema: DynamicGenerationSchema(arrayOf: text, minimumElements: 1, maximumElements: 6),
                 isOptional: false),
         ])

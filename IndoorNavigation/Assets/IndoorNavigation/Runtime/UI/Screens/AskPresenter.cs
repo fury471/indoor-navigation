@@ -272,7 +272,9 @@ namespace IndoorNavigation.UI.Screens
         private IEnumerable<string> CommonTypes(int max) =>
             Session.Venue == null
                 ? Enumerable.Empty<string>()
-                : Session.Venue.Places.Where(p => !string.IsNullOrWhiteSpace(p.Type))
+                : Session.Venue.Places.Where(p => !string.IsNullOrWhiteSpace(p.Type)
+                        && !string.Equals(p.Type.Trim(), Core.Search.SearchPrompt.GenericType, System.StringComparison.OrdinalIgnoreCase)
+                        && Session.Venue.ApproachNodeOf(p) != null)
                     .GroupBy(p => p.Type.Trim().ToLowerInvariant())
                     .OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
                     .Take(max).Select(g => Wording.TypeLabel(g.Key));

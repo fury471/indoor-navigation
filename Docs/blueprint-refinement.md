@@ -157,6 +157,15 @@ Fury's check of `final-011` (decision record 24).
 - **Text fields** have an edit menu on a long press: Paste, Select all, Copy, Cut.
 - **The AR pin's label** is as wide as its text and wraps within 72 % of the screen.
 
+## Pass 9 (build 31, 2 December 2026)
+
+Device testing of build 30 (`final-012`) on the iPhone 16 Pro surfaced six follow-up issues:
+- **Item-aware grounded search without hardcoding.** Entries of kind `Object` / `Item` are marked `(item)` in the prompt, inherit ancestor spaces' recorded words during relevance ordering, and both the reading step and decision step preserve the concrete device/item/room sought alongside its purpose, ranking matching `(item)` entries ahead of general rooms that merely house them.
+- **Adaptable capsule & speech-bubble layout.** Padded wrapping `Label`s on 3/3b (`.bubble`), A (`.ar-destination`, `.ar-pin-pill`) and 1b (`.info-note`) now sit inside `VisualElement` capsule containers so UI Toolkit measures wrapped line heights inside the true inner width without slicing bottom lines; D's gesture hint wraps inside 16 pt margins, 4's need chip wraps cleanly on narrow widths, `TextEditMenu` clamps horizontally inside screen bounds, and generic `"place"` entries are excluded from common-place chips.
+- **3D miniature single-route rendering.** `MiniatureRenderer.Clear()` immediately deactivates and detaches old route `GameObject`s before deferred `Object.Destroy`, and `MiniaturePresenter` rebuilds the active route before enabling/resizing the view, preventing previous route options from being drawn into the initial `RenderTexture`.
+- **Portrait lock.** Strictly locked to Portrait in `ProjectSettings.asset`, `ConfigureMotionUsage.cs` (`UISupportedInterfaceOrientations`), and `CompositionRoot.Awake()`.
+- **Thermal & power optimisation.** Disabled `ARSession.matchFrameRateRequested` (which was overriding the 30 fps target back to 60 fps once ARKit started), disabled 64-bit HDR colour buffers and shadow passes in `Mobile_RPAsset.asset` and `App.unity`, made on-device model prewarming lazy until search-field focus, stepped rendering down to 15 fps while the on-device model runs on 3b, gated ARKit vertical wall-plane detection by phone pitch (`>= 25°`), skipped pose-only UI refreshes on screens without live pose, and throttled barometer polling to 2 Hz.
+
 ## Next device check
 
 For build 30, use the checklist in `Docs/device-tests.md`. The list below is pass 2's.

@@ -196,8 +196,9 @@ namespace IndoorNavigation.UI.Screens
 
             // Build 30: the pin is as wide as its label and is centred on the point by translate -50% in USS, so a
             // long name widens the capsule (and wraps within its maximum width) instead of running out of it.
-            pinMarker.style.left = viewport.x * area.width;
-            pinMarker.style.top = (viewport.y * area.height) - PinHeight;
+            float halfWidth = pinMarker.resolvedStyle.width > 1f ? pinMarker.resolvedStyle.width * 0.5f : 28f;
+            pinMarker.style.left = Mathf.Clamp(viewport.x * area.width, halfWidth + 8f, Mathf.Max(halfWidth + 8f, area.width - halfWidth - 8f));
+            pinMarker.style.top = Mathf.Clamp((viewport.y * area.height) - PinHeight, 8f, Mathf.Max(8f, area.height - PinHeight - 36f));
         }
     }
 }

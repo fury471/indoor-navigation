@@ -129,18 +129,18 @@ namespace IndoorNavigation.UI
         }
 
         /// <summary>
-        /// The fastest the screens are drawn again for a new pose alone (build 28): 20 times a second, a
-        /// step of 7 cm at walking pace. ARKit reports a pose every frame the phone moves (up to 60 a
-        /// second); drawing the screens that often warmed the phone without showing anything more.
-        /// Every other change of the session is drawn at once.
+        /// The fastest the screens are drawn again for a new pose alone (build 28): 15 times a second
+        /// (every second 30 fps frame), about 9 cm at walking pace, matching WorldMapPositionSource's 10 cm
+        /// pose step. Screens that do not draw a live pose skip pose-only refreshes altogether.
         /// </summary>
-        public const long PoseRefreshMilliseconds = 50;
+        public const long PoseRefreshMilliseconds = 66;
 
         private long lastRefreshAt = -PoseRefreshMilliseconds; // never drawn yet: the first pose draws at once
         private IVisualElementScheduledItem trailingRefresh;
 
         private void OnSessionChanged()
         {
+            if (session.LastChangeFromPose && !ShowsLivePose()) return;
             VisualElement scheduler = toastLayer?.parent;
             long now = NowMilliseconds();
             if (!session.LastChangeFromPose || scheduler == null || now - lastRefreshAt >= PoseRefreshMilliseconds)
@@ -162,6 +162,27 @@ namespace IndoorNavigation.UI
             }
 
             trailingRefresh.ExecuteLater(Math.Max(1, PoseRefreshMilliseconds - (now - lastRefreshAt)));
+        }
+
+        private bool ShowsLivePose()
+        {
+            string code = session.Screen;
+            switch (code)
+            {
+                case ScreenCodes.Preview:
+                case ScreenCodes.Map2D:
+                case ScreenCodes.OtherFloor:
+                case ScreenCodes.ArGuidance:
+                case ScreenCodes.Miniature3D:
+                case ScreenCodes.SetOnMap:
+                    return true;
+                case ScreenCodes.Suggestions:
+                    return session.PlacesOnMap;
+                case ScreenCodes.Arrived:
+                    return session.Destination?.Photo == null;
+                default:
+                    return false;
+            }
         }
 
         private static long NowMilliseconds() => (long)(Time.realtimeSinceStartupAsDouble * 1000.0);
