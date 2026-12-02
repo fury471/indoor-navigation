@@ -32,6 +32,15 @@ namespace IndoorNavigation.Tests.UI
         private const string Ui = "Assets/IndoorNavigation/Runtime/UI/";
         private const string Output = "Library/BlueprintReview";
         private readonly ScreenGallery gallery = new ScreenGallery(Output);
+        private LayoutStallProbe probe;
+
+        [TearDown]
+        public void StopProbe()
+        {
+            probe?.Dispose();
+            probe = null;
+        }
+
         private sealed class Log : ISessionLog { public void Append(LogRecord record) { } }
         private sealed class Clock : IClock
         {
@@ -90,6 +99,7 @@ namespace IndoorNavigation.Tests.UI
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             yield return new EnterPlayMode();
             gallery.Begin();
+            probe = new LayoutStallProbe(Diagnostics);
             var sizes = new List<Vector2Int> { new Vector2Int(390, 844), new Vector2Int(375, 667) };
             if (File.Exists(Path.Combine(Application.streamingAssetsPath, "IKDC", "manifest.json"))) sizes.Add(new Vector2Int(402, 874));
             foreach (Vector2Int size in sizes)
@@ -440,6 +450,12 @@ namespace IndoorNavigation.Tests.UI
                 yield return null;
             }
             gallery.Publish();
+            // A stall that the probe got past still fails the test, so it is never hidden.
+            int stalls = probe.Stalls;
+            string summary = probe.Summary;
+            probe.Dispose();
+            probe = null;
+            Assert.AreEqual(0, stalls, summary);
             yield return new ExitPlayMode();
         }
 
@@ -462,16 +478,24 @@ namespace IndoorNavigation.Tests.UI
 
         private IEnumerator Capture(VisualElement root, RenderTexture target, Vector2Int size, string name)
         {
-            for (int frame = 0; frame < 8; frame++) yield return null;
+            // Build 32: every wait here is in real time, not in frames. In Play mode the Editor ran about 500 frames
+            // a second (frame 15007 after 31 s), so 20 frames were 40 ms, and the developer panel, just opened,
+            // was still not laid out (0 pt at every level) when it was measured. The panel's layout evidently
+            // does not run every one of those frames.
+            yield return WaitSeconds(SettleSeconds);
             // Build 29: screens, sheets and folds move for up to 0.26 s (UiMotion). Measure and photograph them
             // where they come to rest: wait for the motion to end, or end it after a second.
             float until = Time.realtimeSinceStartup + 1f;
             while (UiMotion.Running && Time.realtimeSinceStartup < until) yield return null;
             UiMotion.CompleteAll();
-            for (int frame = 0; frame < 2; frame++) yield return null;
-            // A control shown in the last frames may not have been laid out yet (its layout is still 0).
-            // Wait for the panel to lay it out, up to 20 frames; one that stays at 0 fails below with its ancestry.
-            for (int frame = 0; frame < 20 && Unlaid(root) != null; frame++) yield return null;
+            yield return WaitSeconds(SettleSeconds);
+            // A control shown in the last moments may not have been laid out yet (its layout is still 0). Wait
+            // for the panel to lay it out, up to LayoutSeconds. Waiting longer never helped (3 s in build 32's
+            // first runs): one still at 0 goes to the probe, which records why and tries to get past it.
+            until = Time.realtimeSinceStartup + LayoutSeconds;
+            while (Unlaid(root) != null && Time.realtimeSinceStartup < until) yield return null;
+            Button stuck = Unlaid(root);
+            if (stuck != null) yield return probe.Stall(root, stuck, name + " at " + size.x + "x" + size.y);
             root.Query<Button>().ForEach(button =>
             {
                 if (!Visible(button)) return;
@@ -479,9 +503,11 @@ namespace IndoorNavigation.Tests.UI
                 Rect bounds = button.worldBound;
                 // Build 28 (decision record 22): chips are 36 pt at Fury's request; everything else keeps 44 pt.
                 bool chip = new[] { "floor-chip", "common-chip", "area-chip", "door-chip", "pick-chip", "need-chip" }.Any(button.ClassListContains);
-                Assert.GreaterOrEqual(bounds.height, chip ? 35 : 43, name + ": touch target " + button.name
-                    + " (layout " + button.layout.height + " pt, scale " + button.resolvedStyle.scale.value + ", opacity " + button.resolvedStyle.opacity
-                    + ", frame " + Time.frameCount + ")\n" + Ancestry(button));
+                // The message (with each ancestor's layout state) is built only for a failure.
+                if (bounds.height < (chip ? 35 : 43))
+                    Assert.GreaterOrEqual(bounds.height, chip ? 35 : 43, name + ": touch target " + button.name
+                        + " (layout " + button.layout.height + " pt, scale " + button.resolvedStyle.scale.value + ", opacity " + button.resolvedStyle.opacity
+                        + ", frame " + Time.frameCount + ")\n" + Ancestry(button) + "Details: " + Diagnostics);
                 Assert.GreaterOrEqual(bounds.yMin, -1, name + ": above screen " + button.name);
                 Assert.LessOrEqual(bounds.yMax, size.y + 1, name + ": below screen " + button.name);
                 Assert.GreaterOrEqual(bounds.xMin, -1, name + ": left edge " + button.name);
@@ -524,6 +550,21 @@ namespace IndoorNavigation.Tests.UI
             return chosen;
         }
 
+        /// <summary>How long Capture lets the panel lay out and draw before and after motion, in real time.</summary>
+        private const float SettleSeconds = 0.15f;
+
+        /// <summary>The longest Capture waits for a control just shown to be laid out (hundreds of frames).</summary>
+        private const float LayoutSeconds = 1f;
+
+        /// <summary>Where <see cref="LayoutStallProbe"/> writes what it found (the project's Library, not in git).</summary>
+        private const string Diagnostics = "Library/BlueprintUiDiagnostics.txt";
+
+        private static IEnumerator WaitSeconds(float seconds)
+        {
+            float until = Time.realtimeSinceStartup + seconds;
+            while (Time.realtimeSinceStartup < until) yield return null;
+        }
+
         /// <summary>The first shown control outside a scroll view that has no layout yet, or null.</summary>
         private static Button Unlaid(VisualElement root)
         {
@@ -549,6 +590,7 @@ namespace IndoorNavigation.Tests.UI
                     .Append(", resolved ").Append(e.resolvedStyle.display)
                     .Append(", position ").Append(e.resolvedStyle.position)
                     .Append(", layout ").Append(e.layout)
+                    .Append(", layout node ").Append(LayoutStallProbe.NodeState(e))
                     .Append('\n');
             }
 
@@ -560,6 +602,155 @@ namespace IndoorNavigation.Tests.UI
             for (VisualElement p = element; p != null; p = p.parent)
                 if (p.resolvedStyle.display == DisplayStyle.None || p.resolvedStyle.visibility == Visibility.Hidden) return false;
             return true;
+        }
+
+        /// <summary>
+        /// Build 32: finds out why the panel sometimes stops laying out an element that was just shown. Runs since
+        /// build 29 failed at a different capture each time: the new element's whole subtree stayed at 0 pt while
+        /// the app around it kept its layout, even after 3 s, so it is not a matter of waiting longer.
+        ///
+        /// UI Toolkit's own source for this Editor (6000.3.24f1) shows two ways a layout can stop:
+        /// - <c>LayoutNode.MarkDirty</c> passes "needs layout" up the tree only until it meets a node that is
+        ///   already marked. A node left marked under a clean root stops every later change below it from
+        ///   reaching the root, and the layout pass runs only while the root is marked.
+        /// - <c>Panel.ValidateLayout</c> sets a re-entrancy flag that is cleared only when the style, layout and
+        ///   transform phases return normally. An exception inside them (UI Toolkit does not catch exceptions
+        ///   from event callbacks such as <c>GeometryChangedEvent</c>) leaves it set, and the panel's update
+        ///   never lays out again.
+        ///
+        /// For each stall the probe records every ancestor's layout flags, the panel's flag and the recent log,
+        /// then marks the root's own layout (a padding change) and waits. Recovering then points to the first
+        /// cause; staying at 0 points to the second. All of it goes to <see cref="Diagnostics"/>.
+        /// The flags are internal to UI Toolkit, so they are read by reflection, for this diagnosis only.
+        /// </summary>
+        private sealed class LayoutStallProbe : IDisposable
+        {
+            private const int KeptLogLines = 300;
+            private const int LogLinesPerStall = 60;
+            private const float RecoverySeconds = 1f;
+
+            private static readonly System.Reflection.BindingFlags Hidden =
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+
+            private readonly string path;
+            private readonly List<string> log = new List<string>();
+            private readonly System.Text.StringBuilder report = new System.Text.StringBuilder();
+            private bool listening;
+
+            public LayoutStallProbe(string path)
+            {
+                this.path = path;
+                report.Append("Blueprint UI layout diagnostics, ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"))
+                    .Append(", Unity ").Append(Application.unityVersion).Append('\n');
+                Application.logMessageReceived += OnLog;
+                listening = true;
+                Write();
+            }
+
+            public int Stalls { get; private set; }
+            public int Recovered { get; private set; }
+
+            public string Summary => Stalls == 0
+                ? "No layout stalls."
+                : $"The panel stopped laying out a newly shown element {Stalls} time(s); marking the root's layout got past {Recovered} of them. See {path}.";
+
+            /// <summary>Records a stall on <paramref name="stuck"/>, then tries to get past it.</summary>
+            public IEnumerator Stall(VisualElement root, VisualElement stuck, string capture)
+            {
+                Stalls++;
+                report.Append("\n== Stall ").Append(Stalls).Append(": ").Append(capture)
+                    .Append(", ").Append(Time.realtimeSinceStartup.ToString("F2")).Append(" s, frame ").Append(Time.frameCount)
+                    .Append(", ").Append(stuck.name).Append(" at 0 pt\n")
+                    .Append(PanelState(root)).Append(Ancestry(stuck));
+
+                // Mark the root's own layout. If "needs layout" was stuck below the root, this pass reaches it.
+                root.style.paddingTop = 0.5f;
+                float until = Time.realtimeSinceStartup + RecoverySeconds;
+                while (Unlaid(root) != null && Time.realtimeSinceStartup < until) yield return null;
+                root.style.paddingTop = StyleKeyword.Null;
+                yield return WaitSeconds(SettleSeconds);
+                bool recovered = Unlaid(root) == null;
+                if (recovered) Recovered++;
+
+                report.Append(recovered ? "-> Laid out after the root's layout was marked.\n" : "-> Still at 0 after the root's layout was marked.\n")
+                    .Append(PanelState(root)).Append(Ancestry(stuck))
+                    .Append("Recent log:\n");
+                for (int i = Math.Max(0, log.Count - LogLinesPerStall); i < log.Count; i++) report.Append("  ").Append(log[i]).Append('\n');
+                Write();
+            }
+
+            public void Dispose()
+            {
+                if (!listening) return;
+                Application.logMessageReceived -= OnLog;
+                listening = false;
+                report.Append("\n== ").Append(Summary).Append("\nFull log (last ").Append(KeptLogLines).Append(" lines):\n");
+                foreach (string line in log) report.Append("  ").Append(line).Append('\n');
+                Write();
+            }
+
+            /// <summary>An element's layout node: whether it is marked for layout, and whether it and its ancestors are displayed.</summary>
+            public static string NodeState(VisualElement element)
+            {
+                object dirty = Read(Read(element, "m_LayoutNode"), "IsDirty");
+                object shown = Read(element, "areAncestorsAndSelfDisplayed");
+                return (dirty is bool d ? (d ? "marked" : "clean") : "?") + (shown is bool s ? (s ? ", displayed" : ", not displayed") : "");
+            }
+
+            private static string PanelState(VisualElement root)
+            {
+                IPanel panel = root.panel;
+                if (panel == null) return "Panel: none\n";
+                return "Panel " + panel.GetType().Name
+                    + ": ValidateLayout re-entrancy flag " + (Read(panel, "m_ValidatingLayout") ?? "?")
+                    + ", during layout phase " + (Read(panel, "duringLayoutPhase") ?? "?")
+                    + ", tree root " + NodeState(panel.visualTree) + "\n";
+            }
+
+            /// <summary>A field or property by name, searched up the type's bases; null if it is not there.</summary>
+            private static object Read(object target, string member)
+            {
+                if (target == null) return null;
+                try
+                {
+                    for (Type type = target.GetType(); type != null; type = type.BaseType)
+                    {
+                        System.Reflection.FieldInfo field = type.GetField(member, Hidden | System.Reflection.BindingFlags.DeclaredOnly);
+                        if (field != null) return field.GetValue(target);
+                        System.Reflection.PropertyInfo property = type.GetProperty(member, Hidden | System.Reflection.BindingFlags.DeclaredOnly);
+                        if (property != null && !property.PropertyType.IsByRef && property.GetIndexParameters().Length == 0)
+                            return property.GetValue(target);
+                    }
+                }
+                catch (Exception)
+                {
+                    // A diagnosis must not fail the test itself; an unreadable flag shows as "?".
+                }
+
+                return null;
+            }
+
+            private void OnLog(string message, string stack, LogType type)
+            {
+                string line = Time.realtimeSinceStartup.ToString("F2") + " s, frame " + Time.frameCount + ", " + type + ": " + message;
+                if (type == LogType.Exception || type == LogType.Error || type == LogType.Assert)
+                    line += "\n    " + string.Join("\n    ", (stack ?? "").Split('\n').Where(l => l.Trim().Length > 0).Take(6));
+                log.Add(line);
+                if (log.Count > KeptLogLines) log.RemoveAt(0);
+            }
+
+            private void Write()
+            {
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
+                    File.WriteAllText(path, report.ToString());
+                }
+                catch (Exception)
+                {
+                    // Best effort (a locked or read-only file): the failure message still carries the ancestry.
+                }
+            }
         }
     }
 }

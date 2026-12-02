@@ -834,7 +834,7 @@ On the phone, check:
 5. **Thermals.** Walk a route and run smart searches: verify sustained 30 fps camera / 15–30 fps 2D UI without 60 fps override and noticeably lower casing heat.
 
 
-## Build 32 — the edit menu opens on a selection and is drawn on top (2 Dec 2026)
+## Build 32 — the edit menu opens on a selection and is drawn on top; the 3D view stops flickering (2 Dec 2026)
 
 Reported on the iPhone (`final-013`): text in screen 2's search box could be selected, but no Copy / Paste / Cut menu appeared.
 
@@ -861,10 +861,40 @@ Tests:
 - 455 core EditMode tests pass offline.
 - The UI test opens the menu, copies, pastes, and checks that a selection opens the menu by itself and that the menu is the top layer.
 
-Build: pending (`final-014`).
-
 On the phone, check:
 1. Type a request on screen 2 and tap it so the text is selected: the dark menu appears below the box with Copy, Cut (and Paste if the clipboard has text). Copy, then paste it into Notes.
 2. Clear the box, double-tap it: Paste appears (after copying something elsewhere). If iOS asks "Allow Paste", allow it.
 3. With the menu open, the keyboard stays up, and typing a letter closes the menu.
 4. Repeat on screen 3's "Add a detail" field (near the keyboard): the menu sits above the field.
+
+### Build 32, continued — the 3D view stops flickering
+
+Reported on the iPhone (`final-013`, two screenshots of D): the 3D view flickered. Wall lines broke into dashes, and the route near "you" and the stair lines shimmered as the view moved.
+
+Why: each floor is drawn as thin layers 2 to 4 cm apart (corridors, rooms, stair lines, walls, then the route), and they could not be kept in order:
+- **Clip planes.** The near clip plane fell to 0.1 m whenever the zoom range was wide, while the model stood 50 to 400 m away. Depth precision depends on the near plane's distance.
+- **Depth buffer.** Build 31 cut the view's depth buffer to 16 bits.
+- **Overlapping spaces.** Spaces drawn inside other spaces lay in the same plane.
+- **Thin lines.** Thin wall lines also broke into dashes when zoomed out, with 2x multisampling.
+
+Changes (`MiniatureRenderer`, `MiniatureBuilder`):
+- **Clip planes.** The near and far planes hug the model's bounding sphere, with the far plane at most 400 times the near one.
+- **Depth buffer.** A 24-bit depth request again; Metal serves it as a 32-bit float depth.
+- **Layers:**
+  - each nesting level of a space lies a step (1.2 cm) higher, up to two levels;
+  - the layer order is explicit and tested: corridors, rooms, nested rooms, stair lines, grey walls, dark walls, the route's casing, the route.
+- **Multisampling.** 4x, with the samples kept in the GPU's tile memory (memoryless on iOS), so it costs no memory or bandwidth.
+
+Tests:
+- 456 core EditMode tests pass offline; the new one covers nested spaces and the layer order.
+- **The UI test waits in real time, not in frames.** In Fury's run the Editor ran about 500 frames a second, so the test's 20-frame wait for layout was 40 ms. The developer panel, just opened, was measured before it had been laid out (0 pt at every level).
+- Capture now waits 0.15 s before and after motion, and up to 1 s for a control just shown to be laid out.
+- **A layout-stall probe.** Earlier runs failed at a different screen each time, with a just-shown screen at 0 pt even after 3 s. If a control is still at 0, the probe records each ancestor's layout flags, the panel's state and the log in `IndoorNavigation/Library/BlueprintUiDiagnostics.txt`. It then marks the root for layout to tell the two causes UI Toolkit 6000.3's source allows apart (a stuck "needs layout" mark, or the layout guard left set by an exception). The test still fails if any stall happened.
+- In Unity all 494 EditMode tests pass, with no layout stall recorded in that run.
+
+Build: pending (`final-014`).
+
+On the phone, check:
+1. Preview Restaurant (floor 2, lift) and Printer, floor 3 (stairs), and tap 3D.
+2. Zoom fully out, then fully in; pan, twist and tilt.
+3. Wall lines stay solid, and the route, the stair lines and the rooms do not shimmer or break into dashes at any zoom.

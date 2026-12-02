@@ -33,6 +33,13 @@ namespace IndoorNavigation.App
         private const float TiltPerPixel = 0.3f;
         private const float MinZoom = 0.25f;
 
+        // Build 32: the view's depth and edges (see SetSize and FitClipPlanes).
+        private const int DepthBits = 24;
+        private const int Samples = 4;
+        private const float MaxDepthRatio = 400f;
+        private const float MinNearMetres = 0.3f;
+        private const float ClipMarginMetres = 3f; // markers and labels stand a little above the walls
+
         // The 2D map's colour system (RouteView, build 21), so the two views read as one: outside the
         // building the ground, the building's slab in the halls' tone with a darker edge for depth, rooms
         // white, walls as the 2D map's dark (recorded zones) and grey lines, the route teal on white.
@@ -134,7 +141,16 @@ namespace IndoorNavigation.App
                 Destroy(texture);
             }
 
-            texture = new RenderTexture(width, height, 16) { name = "Miniature", antiAliasing = 2 };
+            // Build 32: a 24-bit depth request again (build 31's 16 bits could not keep the floor's layers, 2 to 4 cm
+            // apart, in order, so they flickered as the view moved; on Metal the request gives a 32-bit float
+            // depth). 4x multisampling keeps thin wall lines whole when zoomed out; its samples stay in the GPU's
+            // tile memory (memoryless on iOS), so they cost no memory or bandwidth.
+            texture = new RenderTexture(width, height, DepthBits)
+            {
+                name = "Miniature",
+                antiAliasing = Samples,
+                memorylessMode = RenderTextureMemoryless.MSAA,
+            };
             texture.Create();
             ClearTexture();
             view.targetTexture = texture;
@@ -277,9 +293,26 @@ namespace IndoorNavigation.App
             Quaternion turn = Quaternion.Euler(pitch, yaw, 0f);
             Vector3 position = target + (turn * new Vector3(0f, 0f, -distance));
             view.transform.SetPositionAndRotation(position, turn);
-            view.nearClipPlane = Mathf.Max(0.1f, distance - (radius * maxZoom * 2f));
-            view.farClipPlane = distance + (radius * maxZoom * 2f);
+            FitClipPlanes(position);
             dirty = true;
+        }
+
+        /// <summary>
+        /// Build 32: the near and far planes hug the model. Depth precision depends on how far the near plane
+        /// is: build 31's near plane fell to 0.1 m whenever the zoom range was wide, while the model stood 50 to
+        /// 400 m away, and the floor's thin layers (rooms, wall lines, route) flickered against each other. Now
+        /// the planes sit just in front of and behind the model's bounding sphere, and the far plane is at most
+        /// <see cref="MaxDepthRatio"/> times the near one.
+        /// </summary>
+        private void FitClipPlanes(Vector3 cameraPosition)
+        {
+            Vector3 centre = (minBound + maxBound) * 0.5f;
+            float extent = ((maxBound - minBound) * 0.5f).magnitude + ClipMarginMetres;
+            float toCentre = (cameraPosition - centre).magnitude;
+            float far = toCentre + extent;
+            float near = Mathf.Max(Mathf.Max(far / MaxDepthRatio, toCentre - extent), MinNearMetres);
+            view.nearClipPlane = near;
+            view.farClipPlane = Mathf.Max(far, near + 1f);
         }
 
         /// <summary>Renders the miniature on demand, only on frames where the camera or model changed.</summary>

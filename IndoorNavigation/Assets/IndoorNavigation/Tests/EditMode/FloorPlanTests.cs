@@ -50,6 +50,22 @@ namespace IndoorNavigation.Core.Tests
         }
 
         [Test]
+        public void Miniature_SpacesInsideSpaces_LieAStepHigher_SoNoTwoShareAPlane()
+        {
+            // Build 32: overlapping spaces at one height flickered in the 3D view.
+            var hall = new PlanSpace("hall", "Hall", PlanSpaceKind.Room, true, Points(0, 0, 40, 0, 40, 30, 0, 30));
+            var room = new PlanSpace("room", "Room", PlanSpaceKind.Room, true, Points(5, 5, 20, 5, 20, 20, 5, 20));
+            var booth = new PlanSpace("booth", "Booth", PlanSpaceKind.Room, true, Points(8, 8, 12, 8, 12, 12, 8, 12));
+            var apart = new PlanSpace("apart", "Apart", PlanSpaceKind.Room, true, Points(50, 0, 60, 0, 60, 10, 50, 10));
+            CollectionAssert.AreEqual(new[] { 0, 1, 2, 0 }, MiniatureBuilder.Nesting(new[] { hall, room, booth, apart }));
+            double highestSpace = MiniatureBuilder.SpaceLift + (MiniatureBuilder.MaxNesting * MiniatureBuilder.NestedLift);
+            Assert.Less(highestSpace, MiniatureBuilder.StairLineLift, "Every space stays under the lines drawn on it.");
+            Assert.Less(MiniatureBuilder.StairLineLift, MiniatureBuilder.QuietWallLift);
+            Assert.Less(MiniatureBuilder.QuietWallLift, MiniatureBuilder.WallLift);
+            Assert.Less(MiniatureBuilder.WallLift, MiniatureBuilder.RouteLift - 0.03, "The route's casing lies above the walls.");
+        }
+
+        [Test]
         public void Triangulate_SkipsRepeatedAndStraightPoints()
         {
             PlanPoint[] p = Points(0, 0, 2, 0, 2, 0, 4, 0, 4, 3, 0, 3);

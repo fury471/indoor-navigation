@@ -161,8 +161,19 @@ namespace IndoorNavigation.Core.Miniature
         public const double RouteLift = 0.25;
         public const double MarkerRadius = 0.7;
 
-        /// <summary>Flat walls lie this far above the floor, rooms a little lower, so nothing flickers.</summary>
-        public const double WallLift = 0.08;
+        /// <summary>
+        /// The floor's flat layers, bottom to top (metres above the slab's top), so no two coloured surfaces lie
+        /// in one plane, which would flicker as the view moves (build 32 widened the steps):
+        /// corridors, rooms, rooms inside rooms (a step per level, up to <see cref="MaxNesting"/>), stair
+        /// lines, grey walls, dark walls; the route lies above them all (<see cref="RouteLift"/>).
+        /// </summary>
+        public const double CorridorLift = 0.02;
+        public const double SpaceLift = 0.04;
+        public const double NestedLift = 0.012;
+        public const int MaxNesting = 2;
+        public const double StairLineLift = 0.08;
+        public const double QuietWallLift = 0.09;
+        public const double WallLift = 0.10;
 
         public static MiniatureModel Build(VenuePackage venue, Route route, PlanPose? you, int userFloor, int? destinationFloor = null)
         {
@@ -304,14 +315,18 @@ namespace IndoorNavigation.Core.Miniature
             if (footprint != null) AddFootprintSlab(model, footprint.Outline, y);
             else AddSlab(model, plan.View, y);
 
+            var spaces = new List<PlanSpace>();
             foreach (PlanSpace space in plan.Spaces)
+                if (space != footprint && space.Outline.Count >= 3) spaces.Add(space);
+            IReadOnlyList<int> nesting = Nesting(spaces);
+            for (int s = 0; s < spaces.Count; s++)
             {
-                if (space == footprint) continue;
+                PlanSpace space = spaces[s];
                 MiniaturePart part = PartOf(space);
                 MeshPart mesh = model.Part(part);
                 List<int> triangles = Polygons.Triangulate(space.Outline);
                 if (triangles.Count == 0) continue;
-                double top = y + (part == MiniaturePart.Corridor ? 0.02 : 0.04);
+                double top = y + (part == MiniaturePart.Corridor ? CorridorLift : SpaceLift) + (nesting[s] * NestedLift);
                 int start = mesh.VertexCount;
                 foreach (PlanPoint p in space.Outline) mesh.Vertex(p.X, top, -p.Z);
                 for (int i = 0; i < triangles.Count; i += 3) mesh.Triangle(start + triangles[i], start + triangles[i + 1], start + triangles[i + 2]);
@@ -321,11 +336,41 @@ namespace IndoorNavigation.Core.Miniature
             foreach (PlanSegment wall in plan.Walls)
             {
                 bool demo = InDemo(plan, wall);
-                FlatLine(model.Part(demo ? MiniaturePart.WallTop : MiniaturePart.WallQuiet), wall, y + WallLift, demo ? 0.18 : 0.12);
+                FlatLine(model.Part(demo ? MiniaturePart.WallTop : MiniaturePart.WallQuiet), wall, y + (demo ? WallLift : QuietWallLift), demo ? 0.18 : 0.12);
             }
 
-            foreach (PlanSegment glass in plan.GlassWalls) FlatLine(model.Part(MiniaturePart.WallQuiet), glass, y + WallLift, 0.12);
-            foreach (PlanSegment line in plan.StairLines) FlatLine(model.Part(MiniaturePart.SlabEdge), line, y + WallLift - 0.02, 0.06);
+            foreach (PlanSegment glass in plan.GlassWalls) FlatLine(model.Part(MiniaturePart.WallQuiet), glass, y + QuietWallLift, 0.12);
+            foreach (PlanSegment line in plan.StairLines) FlatLine(model.Part(MiniaturePart.SlabEdge), line, y + StairLineLift, 0.06);
+        }
+
+        /// <summary>
+        /// How many larger spaces each space lies inside (a room inside a hall, stairs inside a corridor), up to
+        /// <see cref="MaxNesting"/>: each level lies a step higher, so overlapping spaces never share a plane.
+        /// </summary>
+        public static IReadOnlyList<int> Nesting(IReadOnlyList<PlanSpace> spaces)
+        {
+            var areas = new double[spaces.Count];
+            var points = new (double X, double Z)[spaces.Count];
+            for (int i = 0; i < spaces.Count; i++)
+            {
+                areas[i] = Math.Abs(Polygons.SignedArea2(spaces[i].Outline));
+                points[i] = Polygons.LabelPoint(spaces[i].Outline);
+            }
+
+            var nesting = new int[spaces.Count];
+            for (int i = 0; i < spaces.Count; i++)
+            {
+                int depth = 0;
+                for (int j = 0; j < spaces.Count && depth < MaxNesting; j++)
+                {
+                    if (j == i || areas[j] <= areas[i]) continue;
+                    if (Polygons.Contains(spaces[j].Outline, points[i].X, points[i].Z)) depth++;
+                }
+
+                nesting[i] = depth;
+            }
+
+            return nesting;
         }
 
         /// <summary>A wall or line lying flat on the floor, a little longer at each end so corners close.</summary>
@@ -364,8 +409,6 @@ namespace IndoorNavigation.Core.Miniature
                 Side(edge, a.X, -a.Z, b.X, -b.Z, y - SlabDepth, y);
             }
         }
-
-        public const double StairLineHeight = 0.06;
 
         private static MiniaturePart PartOf(PlanSpace space)
         {
