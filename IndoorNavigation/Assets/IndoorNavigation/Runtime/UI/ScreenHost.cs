@@ -46,6 +46,10 @@ namespace IndoorNavigation.UI
         /// screen change does not cut it short, and it takes no touches.
         /// </summary>
         private KeyboardAvoidance keyboard;
+        private TextEditMenu editMenu;
+
+        /// <summary>The panel's edit menu (copy and paste), for tests.</summary>
+        public TextEditMenu EditMenu => editMenu;
 
         public void AttachToast(VisualElement app)
         {
@@ -64,6 +68,7 @@ namespace IndoorNavigation.UI
             ScreenPresenter.SetVisible(toastLayer, false);
             ScreenPresenter.AttachKeyboardGuard(app.parent ?? app);
             keyboard = KeyboardAvoidance.Attach(app.parent ?? app); // build 28: fields ride above the keyboard
+            editMenu = TextEditMenu.Attach(app.parent ?? app); // build 30: copy and paste in every field
         }
 
         private void RenderToast()

@@ -1007,6 +1007,9 @@ namespace IndoorNavigation.UI
             public Vector2 FullSize;
             public string AmenityText;
             public Vector2 AmenityTextSize;
+
+            /// <summary>Build 30: the sizes were measured with the label's own font, not estimated.</summary>
+            public bool Measured;
         }
 
         private const float NameFromPixelsPerMetre = 16f;
@@ -1098,7 +1101,32 @@ namespace IndoorNavigation.UI
             return id.StartsWith("restaurant", StringComparison.Ordinal) || string.Equals(space.Name, "Restaurant", StringComparison.OrdinalIgnoreCase) ? "food" : null;
         }
 
-        /// <summary>A label's size on screen, from its longest line (Atkinson Hyperlegible runs wide).</summary>
+        /// <summary>
+        /// Build 30: replaces the estimated sizes with the label's real ones once its style is known, measured
+        /// with its own font and size (<c>TextElement.MeasureTextSize</c>), so a box is never narrower than its text.
+        /// </summary>
+        private static void MeasureOnce(MapLabel item)
+        {
+            if (item.Measured || item.Text == null || item.Text.panel == null || !(item.Text.resolvedStyle.fontSize > 0)) return;
+            item.ShortSize = Measure(item.Text, item.ShortText, item.ShortSize);
+            item.FullSize = Measure(item.Text, item.FullText, item.FullSize);
+            item.AmenityTextSize = Measure(item.Text, item.AmenityText, item.AmenityTextSize);
+            item.Measured = true;
+        }
+
+        /// <summary>The size <paramref name="text"/> needs in <paramref name="label"/>, with its padding; the estimate if it cannot be measured.</summary>
+        public static Vector2 Measure(TextElement label, string text, Vector2 estimate)
+        {
+            if (string.IsNullOrEmpty(text) || label == null) return estimate;
+            Vector2 size = label.MeasureTextSize(text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
+            if (float.IsNaN(size.x) || float.IsNaN(size.y) || size.x <= 0 || size.y <= 0) return estimate;
+            IResolvedStyle style = label.resolvedStyle;
+            return new Vector2(
+                Mathf.Ceil(size.x + style.paddingLeft + style.paddingRight + style.borderLeftWidth + style.borderRightWidth) + 2f,
+                Mathf.Ceil(size.y + style.paddingTop + style.paddingBottom + style.borderTopWidth + style.borderBottomWidth));
+        }
+
+        /// <summary>A first estimate of a label's size, from its longest line, until it can be measured (<see cref="MeasureOnce"/>).</summary>
         private static Vector2 TextSize(string text, float font)
         {
             if (string.IsNullOrEmpty(text)) return Vector2.zero;
@@ -1119,6 +1147,7 @@ namespace IndoorNavigation.UI
             {
                 item.Root.style.display = DisplayStyle.None;
                 if (!ok) continue;
+                MeasureOnce(item);
 
                 Vector2 at = map.ToScreen(item.LabelX, item.LabelZ);
                 string text;

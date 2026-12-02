@@ -55,15 +55,13 @@ public typealias INModelAnswer = @convention(c) (Int32, UnsafePointer<CChar>?, U
 @available(iOS 26.0, *)
 @MainActor
 private enum OnDeviceSearch {
-    // One session made ahead by prewarm, used by the next request; each request gets a fresh one
+    // Sessions made ahead by prewarm, one per set of instructions (build 30: the reading step and the
+    // decision step), each used by the next request with those instructions; a request gets a fresh one
     // otherwise, so no earlier search leaks into the next. Only touched on the main actor.
-    static var ready: LanguageModelSession?
-    static var readyInstructions: String?
+    static var ready: [String: LanguageModelSession] = [:]
 
     static func session(for instructions: String) -> LanguageModelSession {
-        if let s = ready, readyInstructions == instructions {
-            ready = nil
-            readyInstructions = nil
+        if let s = ready.removeValue(forKey: instructions) {
             return s
         }
         return LanguageModelSession(instructions: instructions)
@@ -74,8 +72,27 @@ private enum OnDeviceSearch {
         if #available(iOS 26.4, *) {
             s.prewarm(promptPrefix: nil)
         }
-        ready = s
-        readyInstructions = instructions
+        ready[instructions] = s
+    }
+
+    // Build 30: the reading step's schema. Apple: "The model generates Generable properties in the
+    // order they're declared", so the need is written first and the helpful things follow from it.
+    static func readingSchema() throws -> GenerationSchema {
+        let text = DynamicGenerationSchema(type: String.self, guides: [])
+        let reading = DynamicGenerationSchema(name: "RequestReading", description: "What the visitor needs", properties: [
+            DynamicGenerationSchema.Property(name: "need", description: "Two to six words for what the visitor needs to do or get", schema: text, isOptional: false),
+            DynamicGenerationSchema.Property(name: "helps", description: "Kinds of things, services or places that would meet the need",
+                schema: DynamicGenerationSchema(arrayOf: text, minimumElements: 1, maximumElements: 6),
+                isOptional: false),
+        ])
+        return try GenerationSchema(root: reading, dependencies: [])
+    }
+
+    static func read(instructions: String, prompt: String) async throws -> String {
+        let schema = try readingSchema()
+        let s = session(for: instructions)
+        let response = try await s.respond(to: prompt, schema: schema, includeSchemaInPrompt: true, options: GenerationOptions(temperature: 0.2))
+        return response.content.jsonString
     }
 
     static func schema(placeIds: [String], factIds: [String], allowQuestion: Bool) throws -> GenerationSchema {
@@ -161,6 +178,32 @@ public func INModel_Respond(
         Task { @MainActor in
             do {
                 let json = try await OnDeviceSearch.respond(instructions: instructionText, prompt: promptText, placeIds: places, factIds: facts, allowQuestion: ask)
+                json.withCString { callback(requestId, $0, nil) }
+            } catch {
+                "\(error)".withCString { callback(requestId, nil, $0) }
+            }
+        }
+        return
+    }
+#endif
+    "the on-device model needs iOS 26".withCString { callback(requestId, nil, $0) }
+}
+
+// Build 30: the reading step (decision record 24). The answer is the reading's JSON, {"need", "helps"}.
+@_cdecl("INModel_Read")
+public func INModel_Read(
+    _ requestId: Int32,
+    _ instructions: UnsafePointer<CChar>,
+    _ prompt: UnsafePointer<CChar>,
+    _ callback: INModelAnswer
+) {
+    let instructionText = String(cString: instructions)
+    let promptText = String(cString: prompt)
+#if canImport(FoundationModels)
+    if #available(iOS 26.0, *) {
+        Task { @MainActor in
+            do {
+                let json = try await OnDeviceSearch.read(instructions: instructionText, prompt: promptText)
                 json.withCString { callback(requestId, $0, nil) }
             } catch {
                 "\(error)".withCString { callback(requestId, nil, $0) }

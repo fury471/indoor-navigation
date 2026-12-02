@@ -149,9 +149,17 @@ Fury's check of `final-010` (decision record 23).
 - **The pick chips' number discs** are centred circles; on the chosen chip the disc is white with the number in the accent colour.
 - **Motion.** Screens rise in, sheets slide up and down, screen 1's fold grows and shrinks, and pressed controls shrink a little. Pass 6's entrances did not run on the phone.
 
+## Pass 8 (build 30, 2 December 2026)
+
+Fury's check of `final-011` (decision record 24).
+- **Shared pins.** The chip row and its title start at the 16 pt margin. While the chips wait for a choice there is no card under them; the title says "3 places here · choose one".
+- **Hints are not cards.** 6's "Tap a pin to see the place" is muted text on the background, not a white card that reads as a text box.
+- **Text fields** have an edit menu on a long press: Paste, Select all, Copy, Cut.
+- **The AR pin's label** is as wide as its text and wraps within 72 % of the screen.
+
 ## Next device check
 
-For build 29, use the checklist in `Docs/device-tests.md`. The list below is pass 2's.
+For build 30, use the checklist in `Docs/device-tests.md`. The list below is pass 2's.
 
 1. Choose IKDC, inspect coverage, locate as usual, and search for Toilet 1.
 2. Preview the route, inspect its text steps and start. Check the first-start tip and the Avoid stairs switch.

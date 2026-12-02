@@ -910,7 +910,7 @@
 
 .miniature-destination {
     position: absolute;
-    width: 160px;
+    max-width: 60%; /* build 30: as wide as the name, wrapping past 60% of the view (was a fixed 160 pt) */
     color: var(--destination);
     font-size: 13px;
     -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal;
@@ -1054,14 +1054,18 @@
 /* A · destination pin over the camera view (screen-space, constant size). */
 .ar-pin {
     position: absolute;
-    width: 180px;
+    /* Build 30: as wide as its label, up to 72% of the screen, and centred on its point (left is the point). */
+    max-width: 72%;
     align-items: center;
+    translate: -50% 0;
 }
 
 .ar-pin-label {
     margin-top: 4px;
     padding: 4px 10px;
     border-radius: 12px;
+    white-space: normal;
+    -unity-text-align: middle-center;
     background-color: rgba(20, 23, 31, 0.86);
     color: #FFFFFF;
     font-size: 13px;
@@ -1099,7 +1103,7 @@
 .section-label { font-size: 13px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; color: var(--muted); margin: 20px 0 10px 0; }
 .visitor-scroll { flex-grow: 1; flex-shrink: 1; min-height: 0; }
 .visitor-scroll .unity-scroll-view__content-container { padding-bottom: 12px; }
-.visitor-scroll > .unity-scroll-view__vertical-scroller { display: none; }
+.visitor-scroll .unity-scroll-view__vertical-scroller { display: none; }
 .visitor-footer { flex-shrink: 0; padding-top: 8px; }
 .building-row { margin-bottom: 16px; }
 .building-row > .chip { flex-shrink: 1; white-space: normal; border-radius: 20px; font-size: 13px; }
@@ -1351,6 +1355,8 @@ Button.list-row:active { background-color: var(--accent-soft); }
 .floor-chip { height: 44px; min-height: 44px; margin: 0 8px 8px 0; padding: 0 16px; border-radius: 22px; border-width: 1px; border-color: var(--border); background-color: var(--surface); color: var(--text); font-size: 14px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; -unity-text-align: middle-center; }
 .floor-chip--on { background-color: var(--accent); border-color: var(--accent); color: #FFFFFF; }
 .place-card { flex-shrink: 0; }
+.place-card--hint { background-color: rgba(0, 0, 0, 0); border-width: 0; padding: 8px 4px; }
+.place-card--hint > Label { color: var(--muted); -unity-text-align: middle-center; white-space: normal; }
 .place-card > .button { margin: 8px 0 0 0; }
 .place-card > .text-button { margin: 4px 0 0 0; align-self: center; }
 .report-question { margin: 10px 0 10px 0; }
@@ -1388,8 +1394,8 @@ Button.list-row:active { background-color: var(--accent-soft); }
 .locate-sheet { flex-shrink: 1; min-height: 0; max-height: 76%; margin: 0 -16px -34px -16px; padding: 10px 20px 36px 20px; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .locate-sheet > * { flex-shrink: 0; }
 .locate-sheet > .locate-scroll { flex-shrink: 1; min-height: 0; margin: 0 -2px; }
-.locate-scroll > .unity-scroll-view__content-viewport > .unity-scroll-view__content-container { padding: 2px 2px 10px 2px; }
-.locate-scroll > .unity-scroll-view__vertical-scroller { display: none; }
+.locate-scroll .unity-scroll-view__content-container { padding: 2px 2px 10px 2px; }
+.locate-scroll .unity-scroll-view__vertical-scroller { display: none; }
 .locate-footer { flex-shrink: 0; margin-top: 4px; padding-top: 4px; border-top-width: 1px; border-color: var(--border); }
 .locate-search-actions { flex-shrink: 0; }
 .locate-search-close { flex-shrink: 0; }
@@ -1420,7 +1426,7 @@ Button.list-row:active { background-color: var(--accent-soft); }
 /* 4d · numbered pins and cards (build 24, blueprint p. 6): the chosen pair turns teal. */
 .map-pin-number { margin: 0; padding: 0; color: #FFFFFF; font-size: 13px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; -unity-text-align: middle-center; }
 .place-strip { flex-shrink: 0; margin: 8px -16px 0 -16px; }
-.place-strip > .unity-scroll-view__content-viewport > .unity-scroll-view__content-container { flex-direction: row; padding: 0 16px; }
+.place-strip .unity-scroll-view__content-container { flex-direction: row; padding: 0 16px; }
 .place-strip-card { flex-shrink: 0; flex-direction: column; align-items: stretch; min-height: 44px; margin: 0 10px 0 0; padding: 14px; border-radius: 20px; border-width: 1.5px; border-color: var(--border); background-color: var(--surface); white-space: normal; -unity-text-align: upper-left; }
 .place-strip-card--on { border-color: var(--accent); border-width: 2px; }
 .place-strip-card > * { white-space: normal; }
@@ -1570,9 +1576,12 @@ Button:disabled:active { scale: 1 1; }
 
 /* Build 28 · places that overlap on the map are one pin with a count; tapping it lists them as chips. */
 .pick-strip { flex-shrink: 0; margin: 8px -16px 0 -16px; }
-.pick-title { margin-left: 18px; }
-.pick-chips > .unity-scroll-view__content-viewport > .unity-scroll-view__content-container { flex-direction: row; padding: 0 16px; }
-.pick-title { margin: 0 0 6px 2px; padding: 0; font-size: 13px; color: var(--muted); }
+/* Build 30: the strip runs to the screen's edges so chips can scroll under them, and its title and first chip
+   start at the screen's 16 pt margin. A descendant selector: build 28's child chain (view > viewport > content)
+   did not match on the phone, so the chips started at the screen's edge; the same chain is fixed for 4d's cards
+   and screen 1's scroll view. */
+.pick-chips .unity-scroll-view__content-container { flex-direction: row; padding: 0 16px; }
+.pick-title { margin: 0 0 6px 16px; padding: 0; font-size: 13px; color: var(--muted); }
 .pick-chip { flex-direction: row; align-items: center; flex-shrink: 0; border-width: 1px; border-color: var(--border); background-color: var(--surface); color: var(--text); -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; }
 .pick-chip--on { border-color: var(--accent); background-color: var(--accent); color: #FFFFFF; }
 .pick-chip > .pick-icon { flex-shrink: 0; width: 20px; height: 20px; margin: 0 6px 0 -4px; }
@@ -1581,3 +1590,31 @@ Button:disabled:active { scale: 1 1; }
    its text is pushed to the left edge of the disc (Fury's screenshot of 2 Dec). */
 .pick-chip > .pick-number { flex-shrink: 0; width: 22px; min-width: 22px; height: 22px; margin: 0 8px 0 -6px; padding: 0; border-radius: 11px; background-color: var(--ground); font-size: 12px; -unity-text-align: middle-center; color: var(--text); }
 .pick-chip--on > .pick-number { background-color: #FFFFFF; color: var(--accent); }
+
+/* Build 30 · the edit menu on a long press in a text field (TextEditMenu.cs), laid out like iOS's:
+   a dark capsule of text buttons above the field (below it near the top of the screen). */
+.text-edit-menu {
+    position: absolute;
+    left: 8px;
+    flex-direction: row;
+    margin: 6px 0;
+    padding: 0 4px;
+    border-radius: 12px;
+    background-color: rgba(28, 28, 30, 0.96);
+}
+.text-edit-item {
+    height: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 14px;
+    border-width: 0;
+    border-radius: 0;
+    background-color: rgba(0, 0, 0, 0);
+    color: #FFFFFF;
+    font-size: 15px;
+    -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Regular.ttf"); -unity-font-style: normal;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+.text-edit-item:active { background-color: rgba(255, 255, 255, 0.16); scale: 1 1; }
+.text-edit-item--divided { border-left-width: 1px; border-color: rgba(255, 255, 255, 0.2); }

@@ -57,6 +57,13 @@ namespace IndoorNavigation.UI
         private static readonly Dictionary<VisualElement, IVisualElementScheduledItem> measuring =
             new Dictionary<VisualElement, IVisualElementScheduledItem>();
 
+        private static readonly Dictionary<VisualElement, EventCallback<GeometryChangedEvent>> measureCallbacks =
+            new Dictionary<VisualElement, EventCallback<GeometryChangedEvent>>();
+
+        /// <summary>How often, and how many times, a fold whose rectangle did not change is checked for its height.</summary>
+        private const long MeasurePollMilliseconds = 32;
+        private const int MeasurePolls = 6;
+
         private static readonly HashSet<VisualElement> leaving = new HashSet<VisualElement>();
 
         /// <summary>Value glides that move something other than an element's look (a scroll offset), by owner.</summary>
@@ -189,15 +196,34 @@ namespace IndoorNavigation.UI
                 done?.Invoke();
             };
             element.RegisterCallback<DetachFromPanelEvent>(OnDetached);
-            measuring[element] = element.schedule.Execute(() =>
+
+            // Build 30: measure only once the panel has laid the fold out. Build 29 read its height on the next
+            // scheduler tick, which can come before the layout pass of the same frame: the first time, the fold
+            // had never been laid out, its height read 0, and it jumped open instead of growing.
+            // The layout pass raises GeometryChangedEvent when the fold's rectangle changes; if it does not
+            // change (the same size as when it was last open), a short poll reads the height it already has.
+            int polls = 0;
+            EventCallback<GeometryChangedEvent> laidOut = null;
+            void Measure()
             {
-                measuring.Remove(element);
+                if (!measuring.ContainsKey(element)) return;
+                EndMeasure(element);
                 finish.Remove(element);
                 float height = element.layout.height;
                 ClearMeasure(element);
                 element.style.overflow = Overflow.Hidden;
                 Grow(element, height, done);
-            });
+            }
+
+            laidOut = e => { if (e.newRect.height > 0) Measure(); };
+            element.RegisterCallback(laidOut);
+            measureCallbacks[element] = laidOut;
+            measuring[element] = element.schedule.Execute(() =>
+            {
+                polls++;
+                // Two polls (64 ms) span at least one layout pass at 30 fps, so a height read here is current.
+                if ((element.layout.height > 0 && polls >= 2) || polls >= MeasurePolls) Measure();
+            }).StartingIn(MeasurePollMilliseconds).Every(MeasurePollMilliseconds);
         }
 
         /// <summary>Closes a fold: it shrinks to no height while fading, then is hidden. <paramref name="done"/> runs at the end.</summary>
@@ -235,10 +261,9 @@ namespace IndoorNavigation.UI
         {
             if (element == null) return;
             finish.TryGetValue(element, out Action end);
-            if (measuring.TryGetValue(element, out IVisualElementScheduledItem pending))
+            if (measuring.ContainsKey(element))
             {
-                pending.Pause();
-                measuring.Remove(element);
+                EndMeasure(element);
                 Forget(element);
                 end?.Invoke();
                 return;
@@ -322,10 +347,9 @@ namespace IndoorNavigation.UI
         public static void Stop(VisualElement element)
         {
             if (element == null) return;
-            if (measuring.TryGetValue(element, out IVisualElementScheduledItem pending))
+            if (measuring.ContainsKey(element))
             {
-                pending.Pause();
-                measuring.Remove(element);
+                EndMeasure(element);
                 finish.Remove(element);
                 ClearMeasure(element);
             }
@@ -411,6 +435,15 @@ namespace IndoorNavigation.UI
         {
             element.style.opacity = StyleKeyword.Null;
             element.style.translate = StyleKeyword.Null;
+        }
+
+        /// <summary>Stops waiting for a fold's layout: its poll and its layout callback.</summary>
+        private static void EndMeasure(VisualElement element)
+        {
+            if (measuring.TryGetValue(element, out IVisualElementScheduledItem poll)) poll.Pause();
+            measuring.Remove(element);
+            if (measureCallbacks.TryGetValue(element, out EventCallback<GeometryChangedEvent> laidOut)) element.UnregisterCallback(laidOut);
+            measureCallbacks.Remove(element);
         }
 
         private static void ClearMeasure(VisualElement element)

@@ -25,10 +25,21 @@ namespace IndoorNavigation.Adapters.Tests
             public string LastPrompt;
             public IReadOnlyList<string> LastPlaceIds;
             public bool LastAllowQuestion;
+            public string ReadingJson;
+            public Exception ReadingFail;
+            public int Readings;
+            public readonly List<string> Prewarmed = new List<string>();
 
             public bool Available => Ready;
             public string Status => Ready ? "available" : "unavailable: appleIntelligenceNotEnabled";
-            public void Prewarm(string instructions) { }
+            public void Prewarm(string instructions) => Prewarmed.Add(instructions);
+
+            public Task<string> ReadAsync(string instructions, string prompt)
+            {
+                Readings++;
+                if (ReadingFail != null) return Task.FromException<string>(ReadingFail);
+                return Task.FromResult(ReadingJson);
+            }
 
             public Task<string> RespondAsync(string instructions, string prompt, IReadOnlyList<string> placeIds, IReadOnlyList<string> factIds, bool allowQuestion)
             {
@@ -124,6 +135,40 @@ namespace IndoorNavigation.Adapters.Tests
             model.Json = "not json";
             Assert.IsTrue(Ask("printer").ViaKeywords);
             Assert.AreEqual(2, keywords.Calls);
+        }
+
+        [Test]
+        public void TheReading_OrdersThePlaces_AndGoesIntoThePrompt()
+        {
+            model.ReadingJson = "{\"need\":\"Charge a phone\",\"helps\":[\"charger\",\"USB cable\",\"power socket\"]}";
+            model.Json = "{\"need\":\"\",\"decision\":\"suggest\",\"suggestions\":[{\"place\":\"cable-drawer\",\"facts\":[]}]}";
+            SearchAnswer answer = Ask("My phone is dead");
+            Assert.AreEqual(1, model.Readings);
+            Assert.AreEqual("cable-drawer", model.LastPlaceIds[0], "The place that meets the need is listed first.");
+            StringAssert.Contains("What the visitor needs: Charge a phone", model.LastPrompt);
+            Assert.AreEqual("Charge a phone", answer.Need, "An empty need in the decision takes the reading's.");
+            Assert.IsTrue(log.Any(l => l.StartsWith("model: read: ", StringComparison.Ordinal)));
+        }
+
+        [Test]
+        public void AFailedOrLateReading_IsSkipped_AndTheSearchGoesOn()
+        {
+            model.Json = "{\"need\":\"Print\",\"decision\":\"suggest\",\"suggestions\":[{\"place\":\"printer\",\"facts\":[]}]}";
+            model.ReadingFail = new InvalidOperationException("guardrailViolation");
+            Assert.IsFalse(Ask("printer").ViaKeywords);
+            StringAssert.DoesNotContain("What the visitor needs", model.LastPrompt);
+            model.ReadingFail = null;
+            model.ReadingJson = "not json";
+            Assert.IsFalse(Ask("printer").ViaKeywords);
+            Assert.AreEqual(0, keywords.Calls);
+        }
+
+        [Test]
+        public void Prewarm_LoadsBothSteps()
+        {
+            search.Prewarm();
+            Assert.AreEqual(2, model.Prewarmed.Count);
+            CollectionAssert.Contains(model.Prewarmed, IndoorNavigation.Core.Search.SearchPrompt.ReadingInstructions());
         }
 
         [Test]

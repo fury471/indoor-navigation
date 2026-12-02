@@ -25,7 +25,8 @@ Owner: Fury (fury471). Licence: MIT.
 | Route options in the preview (decision 21) | Build 26: up to three routes (by each staircase or lift, the step-free one always, other ways by the penalty method), filtered by stretch and sharing. Tap a row or a line to choose; Avoid stairs removes the options with stairs. iPhone check pending |
 | RQ2: understanding the request with Apple's on-device model (decisions 20–21) | Build 25: the phone reports the model available (English and Swedish). Build 26: the search and screens 2b, 3b, 3, 4 and 4b, answers only from the catalogue's facts, one question at most, keyword search as the fallback with a banner. iPhone check pending |
 | Build 28, the freeze (decision 22) | Fields ride on the keyboard; short entrances for screens, sheets and cards; places in one spot share a pin with chips to choose; smaller chips; the RQ2 test list in the developer panel (model against keywords, CSV in the session logs); the keyword banner says why; pose-only redraws at most 20 a second and 30 fps with the camera feed. Tested on the iPhone as `final-010`: its entrances did not run, so build 29 replaces them |
-| Build 29, fixes after `final-010` (decision 23) | 4d's cards keep one size, and the chosen one is centred; the chips' number discs are fixed; motion that always runs, for screens, sheets, folds, presses and choices (Reduce Motion: fades only); a quiet 2D screen is drawn at 15 frames a second; maps are read in the background and the next one ahead, and a good match counts after 1 s. iPhone check pending (`final-011`) |
+| Build 29, fixes after `final-010` (decision 23) | 4d's cards keep one size, and the chosen one is centred; the chips' number discs are fixed; motion that always runs, for screens, sheets, folds, presses and choices (Reduce Motion: fades only); a quiet 2D screen is drawn at 15 frames a second; maps are read in the background and the next one ahead, and a good match counts after 1 s. Tested on the iPhone as `final-011` |
+| Build 30, fixes after `final-011` (decision 24) | The model reads the request first (the need and what would help) and the places are ordered by that reading, with no example need to copy ("My phone is dead" should find the chargers); copy and paste in every text field; shared-pin chips start at the margin and no hint looks like a text box; the first fold grows smoothly; AR and map labels are sized by their text. iPhone check pending (`final-012`) |
 | Venue service, study set-up | The venue service is future work (decision 20); the package download stays the on-device placeholder. The study kit (test plan, observation sheet, consent, questionnaire, interview guide) is open |
 
 `Docs/device-tests.md` has every device test, and `Docs/lab-visit-1.md` what we learnt in the lab.
@@ -40,7 +41,7 @@ You need:
 
 Then:
 1. Clone the repo and open the folder `IndoorNavigation/` in Unity Hub. Let the packages resolve.
-2. **Window → General → Test Runner → EditMode → Run All.** Expect 483 tests (448 Core, 34 adapter and one UI integration test; the 22 IKDC package tests are skipped when `StreamingAssets/IKDC` is absent). The UI test temporarily enters Play mode to exercise the real screens at phone sizes and saves PNGs to `Library/BlueprintReview`. See `Docs/device-tests.md` for the latest verification.
+2. **Window → General → Test Runner → EditMode → Run All.** Expect 492 tests (454 Core, 37 adapter and one UI integration test; the 22 IKDC package tests are skipped when `StreamingAssets/IKDC` is absent). The UI test temporarily enters Play mode to exercise the real screens at phone sizes and saves PNGs to `Library/BlueprintReview`. See `Docs/device-tests.md` for the latest verification.
 3. Open `Assets/IndoorNavigation/Scenes/App.unity` and press Play. In the Editor, position and phone attitude are placeholders that you drive from the keyboard (on screen 1, choose the floor, then **Tell the app where I am** works with sample doors):
 
    | Key | Does |
@@ -131,7 +132,7 @@ Where to look:
 | `Docs/lab-visit-2.md` | Lab visit 2 (21 Nov): the floor 2 and 3 maps, how their plans were made and aligned, and package 1.5.0 |
 | `Docs/archive/localisation-experiment.md` | The localisation method and how it is measured |
 | `Docs/device-tests.md` | Every device test, newest last |
-| `Docs/decisions/` | Decision records 1–23 (context, decision, consequences, sources) |
+| `Docs/decisions/` | Decision records 1–24 (context, decision, consequences, sources) |
 | `Tools/scan-to-plan/README.md` | The scan converter, its checks and its limits |
 
 The architecture document, the UI blueprint (38 boards) and the reference log live outside the repo; ask Fury for access. Where they and the repo disagree about the code, the repo wins.

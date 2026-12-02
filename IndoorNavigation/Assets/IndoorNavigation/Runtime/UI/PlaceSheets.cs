@@ -298,13 +298,19 @@ namespace IndoorNavigation.UI
             ScreenPresenter.SetVisible(strip, cards && !detailsOpen);
             ScreenPresenter.SetVisible(details, cards && selected != null);
             details.text = detailsOpen ? "Back to the cards" : "Details and report";
-            ScreenPresenter.SetVisible(card, !cards || detailsOpen);
             if (cards) RenderStrip();
-            RenderCard();
             RenderPick();
+            // Build 30: while a shared pin's chips wait for a choice, the chips are the question; a card that only
+            // said "Choose one of the places above" looked like a text box, so there is none.
+            bool waitingForPick = selected == null && picking.Count > 1;
+            ScreenPresenter.SetVisible(card, (!cards || detailsOpen) && !waitingForPick);
+            RenderCard();
         }
 
         /// <summary>A pin for several places was tapped: list them as chips, and choose the first in 4d.</summary>
+        /// <summary>A card that only holds a hint: no surface, no border (Tokens.uss).</summary>
+        public const string HintClass = "place-card--hint";
+
         private void OpenPick(IReadOnlyList<int> members)
         {
             picking.Clear();
@@ -329,7 +335,7 @@ namespace IndoorNavigation.UI
             foreach (Place p in picking) key.Append('|').Append(p.Id);
             if (key.ToString() == pickKey) return;
             pickKey = key.ToString();
-            pickTitle.text = picking.Count + " places here";
+            pickTitle.text = picking.Count + " places here" + (selected == null ? " · choose one" : "");
             pickChips.Clear();
             foreach (Place place in picking)
             {
@@ -600,11 +606,12 @@ namespace IndoorNavigation.UI
         private void RenderCard()
         {
             card.Clear();
+            // Build 30: with no place chosen the card is only a hint, shown as plain text on the background, so it
+            // cannot be mistaken for a field to type in.
+            card.EnableInClassList(HintClass, selected == null);
             if (selected == null)
             {
-                NavigationPanels.Text(card, shownPlaces.Count == 0 ? "No places on this floor."
-                    : picking.Count > 1 ? "Choose one of the places above." // build 28: a shared pin's chips
-                    : "Tap a pin to see the place.", "body");
+                NavigationPanels.Text(card, shownPlaces.Count == 0 ? "No places on this floor." : "Tap a pin to see the place.", "small");
                 return;
             }
 

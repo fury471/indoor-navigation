@@ -24,6 +24,9 @@ namespace IndoorNavigation.Adapters.Device
         [DllImport("__Internal")]
         private static extern void INModel_Respond(int requestId, byte[] instructions, byte[] prompt, byte[] placeIds, byte[] factIds, int allowQuestion, AnswerCallback callback);
 
+        [DllImport("__Internal")]
+        private static extern void INModel_Read(int requestId, byte[] instructions, byte[] prompt, AnswerCallback callback);
+
         private static readonly Dictionary<int, TaskCompletionSource<string>> Pending = new Dictionary<int, TaskCompletionSource<string>>();
         private static int nextRequest;
 
@@ -65,6 +68,24 @@ namespace IndoorNavigation.Adapters.Device
             }
 
             INModel_Respond(id, Utf8(instructions), Utf8(prompt), Utf8(string.Join("\n", placeIds)), Utf8(string.Join("\n", factIds)), allowQuestion ? 1 : 0, OnAnswer);
+            return waiting.Task;
+#else
+            return Task.FromException<string>(new InvalidOperationException("The on-device model runs only on the iPhone."));
+#endif
+        }
+
+        public Task<string> ReadAsync(string instructions, string prompt)
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            var waiting = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            int id;
+            lock (Pending)
+            {
+                id = ++nextRequest;
+                Pending[id] = waiting;
+            }
+
+            INModel_Read(id, Utf8(instructions), Utf8(prompt), OnAnswer);
             return waiting.Task;
 #else
             return Task.FromException<string>(new InvalidOperationException("The on-device model runs only on the iPhone."));

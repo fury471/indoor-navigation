@@ -31,6 +31,12 @@ namespace IndoorNavigation.Adapters.Search
         /// <paramref name="allowQuestion"/> the decision cannot be a question.
         /// </summary>
         Task<string> RespondAsync(string instructions, string prompt, IReadOnlyList<string> placeIds, IReadOnlyList<string> factIds, bool allowQuestion);
+
+        /// <summary>
+        /// Build 30: the model's reading of a request as JSON, {"need": "...", "helps": ["...", ...]}, written
+        /// before any place is shown to it (<see cref="RequestReading"/>).
+        /// </summary>
+        Task<string> ReadAsync(string instructions, string prompt);
     }
 
     /// <summary>
@@ -44,11 +50,19 @@ namespace IndoorNavigation.Adapters.Search
     ///   keyword match on its own copy of the catalogue and shows the results with a keyword-search
     ///   banner": the fallback is the keyword search, and the answer is marked
     ///   (<see cref="SearchAnswer.ViaKeywords"/>) so screen 4 shows the banner.
+    ///
+    /// Build 30 (decision record 24): two steps. The model first reads the request alone and says what
+    /// the visitor needs and what kinds of things would help (<see cref="RequestReading"/>); the places are
+    /// ordered by that reading (<see cref="PlaceRelevance"/>); then the model decides with the reading in
+    /// its prompt. A reading that fails or comes late is skipped: the search goes on as in build 29.
     /// </summary>
     public sealed class OnDevicePlaceSearch : IPlaceSearch
     {
-        /// <summary>The architecture's "about 10 s" before keyword search answers instead.</summary>
+        /// <summary>The architecture's "about 10 s" before keyword search answers instead, for both steps together.</summary>
         public const double TimeoutSeconds = 10.0;
+
+        /// <summary>The first step's share of that time; a later reading is skipped.</summary>
+        public const double ReadingSeconds = 3.0;
 
         private readonly Func<VenuePackage> currentVenue;
         private readonly ILanguageModel model;
@@ -72,6 +86,7 @@ namespace IndoorNavigation.Adapters.Search
             VenuePackage venue = currentVenue();
             if (venue == null || venue == prewarmed || !model.Available) return;
             prewarmed = venue;
+            model.Prewarm(SearchPrompt.ReadingInstructions());
             model.Prewarm(SearchPrompt.Instructions(venue.Name));
         }
 
@@ -81,17 +96,23 @@ namespace IndoorNavigation.Adapters.Search
             if (venue == null) return await Keywords(request, cancel, "no building loaded");
             if (!model.Available) return await Keywords(request, cancel, model.Status);
 
+            Task deadline = Task.Delay(TimeSpan.FromSeconds(TimeoutSeconds), cancel); // both steps share it
+            RequestReading reading = await ReadRequest(request, cancel);
+
             GraphNode start = request.AvoidStairs ? StartNode(venue) : null;
             var facts = new CatalogueFacts(venue, request.AvoidStairs ? (Func<Place, bool>)(p => StepFree(venue, start, p)) : null);
             if (facts.Places.Count == 0) return SearchAnswer.NoMatch(SearchPrompt.NoMatchText(null));
 
+            if (reading != null && !reading.IsEmpty)
+                facts.Reorder(PlaceRelevance.Order(facts.Places, facts.TextsOf, reading.Cues(request.Text)));
+
             bool allowQuestion = string.IsNullOrWhiteSpace(request.Answer) && !request.Widen;
             string instructions = SearchPrompt.Instructions(venue.Name);
-            string prompt = SearchPrompt.Request(request, facts, allowQuestion);
+            string prompt = SearchPrompt.Request(request, facts, allowQuestion, reading);
             log?.Invoke("model", "asked: " + facts.Places.Count + " places, " + SearchPrompt.Size(instructions, prompt));
 
             Task<string> answer = model.RespondAsync(instructions, prompt, new List<string>(facts.PlaceIds()), new List<string>(facts.FactIds()), allowQuestion);
-            Task done = await Task.WhenAny(answer, Task.Delay(TimeSpan.FromSeconds(TimeoutSeconds), cancel));
+            Task done = await Task.WhenAny(answer, deadline);
             if (done != answer) return await Keywords(request, cancel, "no answer within " + TimeoutSeconds.ToString("F0") + " s");
 
             string json;
@@ -107,7 +128,58 @@ namespace IndoorNavigation.Adapters.Search
             ModelReply reply = Read(json);
             if (reply == null) return await Keywords(request, cancel, "unreadable answer");
             log?.Invoke("model", "answer: " + json);
+            if (string.IsNullOrWhiteSpace(reply.Need) && reading != null) reply.Need = reading.Need;
             return reply.ToAnswer(facts, allowQuestion, SearchPrompt.NoMatchText(reply.Need));
+        }
+
+        /// <summary>The first step: the model's reading of the request, or null when it fails or is late.</summary>
+        private async Task<RequestReading> ReadRequest(SearchRequest request, CancellationToken cancel)
+        {
+            Task<string> read;
+            try
+            {
+                read = model.ReadAsync(SearchPrompt.ReadingInstructions(), SearchPrompt.ReadingPrompt(request));
+            }
+            catch (Exception e)
+            {
+                log?.Invoke("model", "no reading: " + e.Message);
+                return null;
+            }
+
+            Task done = await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(ReadingSeconds), cancel));
+            cancel.ThrowIfCancellationRequested();
+            if (done != read)
+            {
+                log?.Invoke("model", "no reading within " + ReadingSeconds.ToString("F0") + " s");
+                return null;
+            }
+
+            if (read.IsFaulted || read.IsCanceled)
+            {
+                log?.Invoke("model", "no reading: " + (read.Exception?.GetBaseException().Message ?? "cancelled"));
+                return null;
+            }
+
+            RequestReading reading = ReadReading(read.Result);
+            log?.Invoke("model", reading == null ? "unreadable reading" : "read: " + read.Result);
+            return reading;
+        }
+
+        /// <summary>The first step's JSON as a reading, or null when it cannot be read.</summary>
+        public static RequestReading ReadReading(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            ReadingDto dto;
+            try
+            {
+                dto = JsonUtility.FromJson<ReadingDto>(json);
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+
+            return dto == null ? null : new RequestReading(dto.need, dto.helps);
         }
 
         private async Task<SearchAnswer> Keywords(SearchRequest request, CancellationToken cancel, string why)
@@ -167,6 +239,12 @@ namespace IndoorNavigation.Adapters.Search
             public OptionDto[] options;
             public PickDto[] suggestions;
             public string[] tryInstead;
+        }
+
+        [Serializable] internal sealed class ReadingDto
+        {
+            public string need;
+            public string[] helps;
         }
 
         [Serializable] internal sealed class OptionDto

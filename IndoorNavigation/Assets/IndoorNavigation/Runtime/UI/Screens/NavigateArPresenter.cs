@@ -194,7 +194,9 @@ namespace IndoorNavigation.UI.Screens
                 pinLabel.text = name + " · " + rounded.ToString(CultureInfo.InvariantCulture) + " m";
             }
 
-            pinMarker.style.left = (viewport.x * area.width) - 90f;
+            // Build 30: the pin is as wide as its label and is centred on the point by translate -50% in USS, so a
+            // long name widens the capsule (and wraps within its maximum width) instead of running out of it.
+            pinMarker.style.left = viewport.x * area.width;
             pinMarker.style.top = (viewport.y * area.height) - PinHeight;
         }
     }

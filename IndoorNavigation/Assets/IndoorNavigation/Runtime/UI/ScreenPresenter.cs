@@ -134,7 +134,7 @@ namespace IndoorNavigation.UI
             {
                 Focusable focused = root.panel?.focusController?.focusedElement;
                 if (!(focused is VisualElement focusedElement) || !OwnsTextField(focusedElement)) return;
-                if (e.target is VisualElement target && OwnsTextField(target)) return;
+                if (e.target is VisualElement target && (OwnsTextField(target) || TextEditMenu.IsMenu(target))) return;
                 DismissKeyboard(root);
             }, TrickleDown.TrickleDown);
         }

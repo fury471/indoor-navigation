@@ -32,7 +32,6 @@ namespace IndoorNavigation.UI.Screens
         private bool twisting;
         private const double RebuildMetres = 0.5;
         private const int MaxPictureSide = 1280;
-        private const float DestinationLabelWidth = 160f;
         private const float LabelHeight = 20f;
 
         private readonly NavigationIcon stepIcon = new NavigationIcon("right");
@@ -312,7 +311,7 @@ namespace IndoorNavigation.UI.Screens
                 if (!visible) continue;
 
                 // Floor labels sit just above their slab's corner; the destination's name is centred over its marker.
-                float width = entry.Centred ? DestinationLabelWidth : EstimatedWidth(entry.Label);
+                float width = EstimatedWidth(entry.Label); // build 30: the destination's name too, by its own size
                 width = Mathf.Min(width, Mathf.Max(1, area.width - 16));
                 float x = p.x * area.width, y = p.y * area.height;
                 var box = new Rect(entry.Centred ? x - (width / 2) : x - 4, y - 22, width, LabelHeight);
@@ -326,10 +325,12 @@ namespace IndoorNavigation.UI.Screens
             }
         }
 
+        /// <summary>The label's laid-out width, or before its first layout its text measured in its own font (build 30).</summary>
         private static float EstimatedWidth(Label label)
         {
             float laidOut = label.resolvedStyle.width;
-            return laidOut > 1f && !float.IsNaN(laidOut) ? laidOut : (label.text.Length * 7f) + 16f;
+            if (laidOut > 1f && !float.IsNaN(laidOut)) return laidOut;
+            return RouteView.Measure(label, label.text, new Vector2((label.text?.Length ?? 0) * 7f + 16f, LabelHeight)).x;
         }
 
         private static bool Overlaps(Rect box, List<Rect> placed)

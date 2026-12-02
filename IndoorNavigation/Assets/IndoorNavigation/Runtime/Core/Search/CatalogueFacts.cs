@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Globalization;
 using IndoorNavigation.Core.Venue;
 
@@ -63,6 +64,53 @@ namespace IndoorNavigation.Core.Search
 
         public IReadOnlyList<SearchFact> FactsOf(string placeId) =>
             placeId != null && byPlace.TryGetValue(placeId, out List<SearchFact> facts) ? facts : (IReadOnlyList<SearchFact>)Array.Empty<SearchFact>();
+
+        /// <summary>
+        /// Puts the places in a new order (build 30: the best match for the request's reading first, see
+        /// <see cref="PlaceRelevance"/>). The order must hold the same places.
+        /// </summary>
+        public void Reorder(IReadOnlyList<Place> order)
+        {
+            if (order == null || order.Count != places.Count) throw new ArgumentException("The new order must hold the same places.", nameof(order));
+            var ids = new HashSet<string>(places.Select(p => p.Id), StringComparer.Ordinal);
+            if (!order.All(p => p != null && ids.Contains(p.Id))) throw new ArgumentException("The new order must hold the same places.", nameof(order));
+            places.Clear();
+            places.AddRange(order);
+        }
+
+        /// <summary>Everything recorded about a place in words, for ranking: name, type, keywords and facts.</summary>
+        public IEnumerable<string> TextsOf(Place place)
+        {
+            if (place == null) yield break;
+            yield return place.Name;
+            yield return place.Type;
+            foreach (string keyword in place.Keywords ?? Array.Empty<string>()) yield return keyword;
+            foreach (SearchFact fact in FactsOf(place.Id)) yield return fact.Text;
+        }
+
+        /// <summary>
+        /// The place's keywords that its name does not already say (build 30), at most
+        /// <see cref="MaxAlsoCalled"/>: other words visitors use for it, such as "copier" for a printer.
+        /// </summary>
+        public static IReadOnlyList<string> AlsoCalled(Place place)
+        {
+            if (place?.Keywords == null || place.Keywords.Count == 0) return Array.Empty<string>();
+            HashSet<string> named = PlaceRelevance.Words(new[] { place.Name });
+            var also = new List<string>();
+            foreach (string keyword in place.Keywords)
+            {
+                string k = keyword?.Trim();
+                if (string.IsNullOrEmpty(k) || also.Contains(k, StringComparer.OrdinalIgnoreCase)) continue;
+                if (PlaceRelevance.Words(new[] { k }).All(named.Contains)) continue; // the name says it already
+                also.Add(k);
+                if (also.Count == MaxAlsoCalled) break;
+            }
+
+            return also;
+        }
+
+        /// <summary>At most this many other names per place in the prompt: the on-device model's context is small.</summary>
+        public const int MaxAlsoCalled = 6;
 
         public bool HasPlace(string placeId) => placeId != null && byPlace.ContainsKey(placeId);
 

@@ -23,6 +23,8 @@ Constraints:
 
 ## Decision
 
+_Amended in build 30 by decision record 24: the search first asks the model to read the request (the need and what would help), orders the places by that reading, and then decides as below._
+
 1. **Freeze the rest; add only RQ2's search and the study instruments.**
    - **The package download stays the on-device placeholder.** The app ships the building and "installs" it with a progress bar and a saved version (build 24). No RQ measures the download, so participants see the same screens either way. The real venue service download, with checksum checking, is future work.
    - **VLM label proposals are out of scope for now.** They were a Should.

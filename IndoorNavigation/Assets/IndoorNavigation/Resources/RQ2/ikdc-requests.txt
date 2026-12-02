@@ -1,4 +1,4 @@
-# RQ2 offline test list for IKDC (build 28). Developer panel → "Run the RQ2 test list".
+# RQ2 offline test list for IKDC (build 28; build 30 adds the dead-phone cases). Developer panel → "Run the RQ2 test list".
 # One request per line: request | place IDs that would be a right answer (any of them) | what it tests.
 # An empty second field means the building has nothing for it, so "nothing matches" is the right answer.
 # The right answers are the places in package 1.7.1's catalogue; change them here when the catalogue changes.
@@ -8,6 +8,8 @@ Where can I print my slides? | printer-3 | printer
 I need to make a copy of a form | printer-3 | printer, synonym
 I need to charge my phone | type-c-cables-and-power-adapters | cables, need not named
 My laptop is almost out of battery | type-c-cables-and-power-adapters | cables, need not named
+My phone is dead | type-c-cables-and-power-adapters | cables, only the situation (Fury's build 29 case)
+Min mobil har dött | type-c-cables-and-power-adapters | Swedish, cables, only the situation
 I forgot my USB-C cable at home | type-c-cables-and-power-adapters | cables
 I want to try virtual reality | meta-quest-headsets, vr-lab, vr-lab-east | headsets or the lab
 Can I borrow a VR headset? | meta-quest-headsets | headsets

@@ -254,6 +254,22 @@ namespace IndoorNavigation.Tests.UI
                 Assert.Greater(Screen("2").Q("typed-places").childCount, 0);
                 Assert.IsTrue(Visible(Screen("2").Q("smart-search")), "Smart search stays available below named places.");
                 yield return Capture(root, target, size, "typing");
+
+                // Build 30: copy and paste through the field's edit menu (the Editor's clipboard stands in for iOS's).
+                TextField requestField = Screen("2").Q<TextField>("request");
+                string typed = requestField.value;
+                requestField.textSelection.cursorIndex = requestField.textSelection.selectIndex = typed.Length; // nothing selected: Copy takes it all
+                host.EditMenu.Open(requestField);
+                Assert.AreSame(requestField, host.EditMenu.Owner, "A long press opens the menu on the field.");
+                Assert.IsNotNull(requestField.Q(className: TextEditMenu.MenuClass), "The menu sits in the field, so touching it keeps the keyboard up.");
+                yield return Capture(root, target, size, "edit-menu");
+                Click(requestField.Query<Button>(className: TextEditMenu.ItemClass).Where(b => b.text.StartsWith("Copy", StringComparison.Ordinal)).First());
+                Assert.AreEqual(typed, GUIUtility.systemCopyBuffer, "Copy puts the text on the clipboard.");
+                Assert.IsNull(host.EditMenu.Owner, "Choosing an action closes the menu.");
+                requestField.value = "";
+                host.EditMenu.Open(requestField);
+                Click(requestField.Query<Button>(className: TextEditMenu.ItemClass).Where(b => b.text == "Paste").First());
+                Assert.AreEqual(typed, requestField.value, "Paste puts the clipboard's text in the field.");
                 search.NextAnswer = SearchAnswerKind.NoMatch;
                 var asking = session.AskAsync("Where can I get lunch?");
                 while (!asking.IsCompleted) yield return null;

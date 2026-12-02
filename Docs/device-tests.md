@@ -742,3 +742,54 @@ On the phone, check:
 5. **Relocalising.** On screen 1 with several maps, watch the camera picture while maps are tried: it should not freeze for a noticeable moment when the next map starts. The session log shows "map applied for …" and "relocalised in … after … s"; note the times against build 28's.
 6. **Wrong matches.** Watch the session log for "rejected a match". Report any position that jumps to the wrong place right after "relocalised".
 7. **Heat.** Leave the 2D map on screen while standing still for a minute, then touch it: it responds at once. Walk a 5-minute route as in build 28: warm at most.
+
+## Build 30 — the model reads the need first, copy and paste, shared-pin chips, first fold, adaptive labels (2 Dec 2026)
+
+Why: decision record 24. Fury's check of `final-011` (build 29):
+- "My phone is dead" was read as "Print a document" and answered with the printer;
+- there was no copy and paste in the search box;
+- the shared-pin chips started at the screen's edge, and the card under them looked like a text box;
+- the first fold jumped open;
+- the AR pin's label ran out of its capsule.
+
+Changes:
+- **Search, two steps** (`RequestReading`, `PlaceRelevance`, `INModel_Read`):
+  1. The model first writes the need and two to six kinds of things that would help, from the request alone.
+  2. The places are ordered by the words they share with that reading.
+  3. The model then decides with the reading in its prompt.
+  - The instructions no longer give "Print a document" as an example. Each place also lists its other names from the catalogue.
+  - The reading gets up to 3 s within the 10 s; if it fails or comes late, the search goes on without it.
+- **Edit menu** (`TextEditMenu`): a long press on a text field opens Paste, Select all, Copy, Cut (or Copy all / Cut all).
+- **Shared pins:**
+  - the chips start at the 16 pt margin;
+  - while they wait for a choice, there is no card and the title says "· choose one";
+  - 6's hint is plain muted text.
+- **Fold:** measured after the panel's layout pass, so it grows the first time too.
+- **Labels:**
+  - the AR pin sizes to its label (up to 72 % of the width, wrapping) and is centred by translate;
+  - map labels are measured with their own font;
+  - the 3D view's destination name sizes to the name.
+
+Tests:
+- 454 core and EditMode tests pass offline (6 new).
+- The adapter tests gain 3 (the reading orders the places; a failed reading is skipped; both steps are prewarmed).
+- The UI test copies and pastes through the menu and saves "edit-menu" screenshots.
+- The adapter and UI tests run in Unity: expect 492.
+
+Build: pending (`final-012`).
+
+On the phone, check:
+1. **The dead phone.** Search "My phone is dead".
+   - Screen 4 should suggest Type-C cables and power adapters, with "Looking for" saying something like "Charge a phone", not "Print a document".
+   - The session log shows "model: read: {…}" before "model: asked".
+   - Try "Min mobil har dött" too.
+2. **The RQ2 test list** (developer panel). Run it and compare top 1, top 3 and the median time with build 28's run. The list now has 27 requests.
+3. **Copy and paste.**
+   - In Safari or Notes, copy a phrase. In the app's search box, press and hold: the menu shows Paste. Tap it; if iOS asks "Allow Paste", allow it. The phrase appears.
+   - Press and hold again: Select all, then Copy. Paste it into Notes.
+4. **Shared pins.**
+   - On 6 (Browse), tap the toilets' shared pin. The "3 places here · choose one" title and the first chip start at the left margin, with no card under them. Tap a chip: its card appears.
+   - With nothing tapped, 6 shows "Tap a pin to see the place" as plain grey text.
+5. **First fold.** Force-quit the app, open it, and on screen 1 tap "More ways to find you". It grows open the first time too.
+6. **AR label.** Navigate to Type-C cables and power adapters. The pin's dark capsule holds the whole "Type-C cables and power adapters · 8 m", wrapping to two lines if needed, centred over the pin.
+

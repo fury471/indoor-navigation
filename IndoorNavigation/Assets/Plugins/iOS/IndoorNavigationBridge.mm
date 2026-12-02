@@ -8,6 +8,8 @@
 #import <AVFoundation/AVFoundation.h>
 #import <UIKit/UIKit.h>
 #import <dispatch/dispatch.h>
+#include <stdlib.h>
+#include <string.h>
 
 // Keyboard frame (build 28): UIKit posts UIKeyboardWillChangeFrameNotification when the keyboard starts to
 // move, with its end frame and the animation's duration (Apple, UIResponder keyboard notifications). The
@@ -60,6 +62,34 @@ extern "C"
     int INUI_ReduceMotion()
     {
         return UIAccessibilityIsReduceMotionEnabled() ? 1 : 0;
+    }
+
+    // Build 30: the app's own edit menu (TextEditMenu.cs) uses the general pasteboard. hasStrings does not
+    // notify the user (Apple, UIPasteboard); reading string may show iOS's "Allow Paste" question, since the
+    // menu is not a system control. Strings cross as UTF-8; a returned copy is freed with INUI_FreeText.
+    int INUI_ClipboardHasText()
+    {
+        return [UIPasteboard generalPasteboard].hasStrings ? 1 : 0;
+    }
+
+    char* INUI_ClipboardText()
+    {
+        NSString *text = [UIPasteboard generalPasteboard].string;
+        if (text == nil) return NULL;
+        const char *utf8 = [text UTF8String];
+        return utf8 == NULL ? NULL : strdup(utf8);
+    }
+
+    void INUI_SetClipboardText(const char *utf8)
+    {
+        if (utf8 == NULL) return;
+        NSString *text = [NSString stringWithUTF8String:utf8];
+        if (text != nil) [UIPasteboard generalPasteboard].string = text;
+    }
+
+    void INUI_FreeText(char *text)
+    {
+        free(text);
     }
 
     int INBridge_GetVersion()
