@@ -260,16 +260,26 @@ namespace IndoorNavigation.Tests.UI
                 string typed = requestField.value;
                 requestField.textSelection.cursorIndex = requestField.textSelection.selectIndex = typed.Length; // nothing selected: Copy takes it all
                 host.EditMenu.Open(requestField);
-                Assert.AreSame(requestField, host.EditMenu.Owner, "A long press opens the menu on the field.");
-                Assert.IsNotNull(requestField.Q(className: TextEditMenu.MenuClass), "The menu sits in the field, so touching it keeps the keyboard up.");
+                Assert.AreSame(requestField, host.EditMenu.Owner, "The menu opens on the field.");
+                VisualElement editMenu = host.EditMenu.Element;
+                Assert.IsNotNull(editMenu.panel, "Build 32: the menu is in the panel's top layer.");
+                Assert.AreSame(editMenu.parent.Children().Last(), editMenu, "It is drawn over everything, screen 2's list included.");
                 yield return Capture(root, target, size, "edit-menu");
-                Click(requestField.Query<Button>(className: TextEditMenu.ItemClass).Where(b => b.text.StartsWith("Copy", StringComparison.Ordinal)).First());
+                Click(editMenu.Query<Button>(className: TextEditMenu.ItemClass).Where(b => b.text.StartsWith("Copy", StringComparison.Ordinal)).First());
                 Assert.AreEqual(typed, GUIUtility.systemCopyBuffer, "Copy puts the text on the clipboard.");
                 Assert.IsNull(host.EditMenu.Owner, "Choosing an action closes the menu.");
                 requestField.value = "";
                 host.EditMenu.Open(requestField);
-                Click(requestField.Query<Button>(className: TextEditMenu.ItemClass).Where(b => b.text == "Paste").First());
+                Click(editMenu.Query<Button>(className: TextEditMenu.ItemClass).Where(b => b.text == "Paste").First());
                 Assert.AreEqual(typed, requestField.value, "Paste puts the clipboard's text in the field.");
+                // Build 32: selecting text in the focused field opens the menu by itself, as on iOS.
+                requestField.textSelection.SelectAll();
+                float waitUntil = Time.realtimeSinceStartup + 1f;
+                while (host.EditMenu.Owner == null && Time.realtimeSinceStartup < waitUntil) yield return null;
+                Assert.AreSame(requestField, host.EditMenu.Owner, "A selection in the focused field opens the edit menu.");
+                Assert.IsTrue(editMenu.Query<Button>(className: TextEditMenu.ItemClass).Where(b => b.text == "Copy" && b.style.display != DisplayStyle.None).ToList().Count == 1,
+                    "With text selected the menu offers Copy.");
+                host.EditMenu.Close();
                 search.NextAnswer = SearchAnswerKind.NoMatch;
                 var asking = session.AskAsync("Where can I get lunch?");
                 while (!asking.IsCompleted) yield return null;

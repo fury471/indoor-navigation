@@ -833,3 +833,38 @@ On the phone, check:
 4. **Portrait lock.** Unlock iOS Portrait Orientation Lock and turn the phone sideways on V1, 1, 2, 5, B, D and A: the UI and keyboard never rotate to landscape.
 5. **Thermals.** Walk a route and run smart searches: verify sustained 30 fps camera / 15–30 fps 2D UI without 60 fps override and noticeably lower casing heat.
 
+
+## Build 32 — the edit menu opens on a selection and is drawn on top (2 Dec 2026)
+
+Reported on the iPhone (`final-013`): text in screen 2's search box could be selected, but no Copy / Paste / Cut menu appeared.
+
+Why (decision record 24's menu, build 30):
+- it opened only on a long press, and on the phone that press did not open it, even though selecting text worked;
+- it was drawn inside the field, so anything after the field (screen 2's list) would have covered it when it opened below the field;
+- it read the keyboard's selection before the field's, and the keyboard's does not follow a selection made by touch in the field.
+
+Changes (`TextEditMenu`):
+- **When it opens, as on iOS:**
+  - as soon as text in the focused field is selected (by a tap, a double tap or a drag): the selection is checked ten times a second while a field has focus, so the menu does not depend on how the touch reached the field;
+  - on a double tap in a focused field, which also offers Paste in an empty field;
+  - on a long press, as before.
+- **Where it is drawn:**
+  - in the panel's top layer, over everything;
+  - above the field, or below it when the space above is under the status bar or the camera housing (from `Screen.safeArea`, not a fixed size);
+  - inside the screen's sides;
+  - it follows the field 30 times a second while open, so it rides up with the keyboard.
+- **The keyboard stays up.** Touching the menu changes no focus (`FocusController.IgnoreEvent`, "prevent the event from changing the current focused VisualElement").
+- **Which selection it uses.** The field's own selection, the one drawn on screen, comes first.
+- **When it closes.** On typing, on any other touch, or when the field loses focus or its screen is left.
+
+Tests:
+- 455 core EditMode tests pass offline.
+- The UI test opens the menu, copies, pastes, and checks that a selection opens the menu by itself and that the menu is the top layer.
+
+Build: pending (`final-014`).
+
+On the phone, check:
+1. Type a request on screen 2 and tap it so the text is selected: the dark menu appears below the box with Copy, Cut (and Paste if the clipboard has text). Copy, then paste it into Notes.
+2. Clear the box, double-tap it: Paste appears (after copying something elsewhere). If iOS asks "Allow Paste", allow it.
+3. With the menu open, the keyboard stays up, and typing a letter closes the menu.
+4. Repeat on screen 3's "Add a detail" field (near the keyboard): the menu sits above the field.
