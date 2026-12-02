@@ -134,9 +134,17 @@ Device testing of build 26 (`final-008`) on the iPhone 16 Pro surfaced six UX an
 | Screen 2 / 2b shows both `Describe what you need instead` and a bottom `Search` button going to the same surface, even when `0` place names match | Both controls called `Session.AskAsync`, the header/footer stayed expanded during typing, and example rows only pasted text | `2` runs example needs in one tap and keeps a clean 1-row `Browse places` / `Choose on map` footer; `2b` collapses the header and hides the footer above the keyboard, separates `Places · go straight to route` from a single on-device smart-search card (`Search for “…”` when 0 names match, `Find matches for “…”` below matched places), and adds a `44×44` clear button |
 | iPhone 16 Pro runs very hot | Uncapped ProMotion frame rate, LiDAR `AROcclusionManager` and 4K `ARCameraBackground` blitting behind opaque 2D screens, full floor-plan re-tessellation in `RouteView` on every `3°` turn, and unthrottled polling | `CompositionRoot` runs 60 fps only when the camera is visible or a touch gesture is active (30 fps on 2D UI and during LLM inference), disables `ARCameraBackground` + 3D culling behind opaque screens while preserving solid-colour clears and 6DoF `ARSession` tracking, enables LiDAR occlusion only when 3D AR overlays show, pauses `ARSession` on `V1`/`V2`/`V3`/`0b`, splits `RouteView` into cached `planLayer` + dynamic `overlayLayer` with batched strokes, caps the 3D miniature to `1280 px` / `2×` MSAA, and throttles sensor/UI timers |
 
+## Pass 6 (build 28, 2 December 2026)
+
+Fury's last round before the freeze (decision record 22).
+- **Text fields ride on the keyboard.** The blueprint's 3 has the detail field at the bottom; with the keyboard up it now sits just above it, moving with the keyboard's own animation. The same applies to the report sheet (H).
+- **Places in one spot share a pin.** The glossary's "Result pins and cards" assumed pins apart. Two items in the vault are one pin with a count, and tapping it shows chips to choose, in the same style as the suggestion chips.
+- **Chips are 36 pt high,** below the 44 pt of pass 5 and build 27, at Fury's request.
+- **Entrances:** screens fade in, sheets slide up, and 3's cards slide in. These are opacity and translate only.
+
 ## Next device check
 
-For build 27, use the checklist in `Docs/device-tests.md`. The list below is pass 2's.
+For build 28, use the checklist in `Docs/device-tests.md`. The list below is pass 2's.
 
 1. Choose IKDC, inspect coverage, locate as usual, and search for Toilet 1.
 2. Preview the route, inspect its text steps and start. Check the first-start tip and the Avoid stairs switch.

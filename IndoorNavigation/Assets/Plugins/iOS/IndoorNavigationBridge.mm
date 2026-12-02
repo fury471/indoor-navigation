@@ -9,8 +9,52 @@
 #import <UIKit/UIKit.h>
 #import <dispatch/dispatch.h>
 
+// Keyboard frame (build 28): UIKit posts UIKeyboardWillChangeFrameNotification when the keyboard starts to
+// move, with its end frame and the animation's duration (Apple, UIResponder keyboard notifications). The
+// app reads the part of the screen the keyboard will cover, and moves the focused field above it with the
+// same duration, so the field rides on the keyboard instead of being covered by it.
+static float inKeyboardCover = 0.0f;     // fraction of the screen's height covered from the bottom, 0 to 1
+static float inKeyboardDuration = 0.25f; // seconds of the keyboard's animation
+
+@interface INKeyboardObserver : NSObject
+@end
+
+@implementation INKeyboardObserver
++ (void)load
+{
+    NSNotificationCenter *centre = [NSNotificationCenter defaultCenter];
+    [centre addObserverForName:UIKeyboardWillChangeFrameNotification object:nil queue:[NSOperationQueue mainQueue]
+                    usingBlock:^(NSNotification *note) {
+        CGRect end = [note.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+        CGFloat height = UIScreen.mainScreen.bounds.size.height;
+        CGFloat covered = height > 0 ? MAX(0, height - end.origin.y) : 0;
+        inKeyboardCover = (float)MIN(1.0, covered / MAX(height, 1));
+        NSNumber *duration = note.userInfo[UIKeyboardAnimationDurationUserInfoKey];
+        if (duration != nil) inKeyboardDuration = duration.floatValue;
+    }];
+    [centre addObserverForName:UIKeyboardWillHideNotification object:nil queue:[NSOperationQueue mainQueue]
+                    usingBlock:^(NSNotification *note) {
+        inKeyboardCover = 0.0f;
+        NSNumber *duration = note.userInfo[UIKeyboardAnimationDurationUserInfoKey];
+        if (duration != nil) inKeyboardDuration = duration.floatValue;
+    }];
+}
+@end
+
 extern "C"
 {
+    // The part of the screen's height the keyboard covers, or will cover once its animation ends.
+    float INUI_KeyboardCover()
+    {
+        return inKeyboardCover;
+    }
+
+    // The duration of the keyboard's current animation, in seconds.
+    float INUI_KeyboardDuration()
+    {
+        return inKeyboardDuration;
+    }
+
     int INBridge_GetVersion()
     {
         return 1;

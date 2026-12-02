@@ -29,6 +29,10 @@ namespace IndoorNavigation.UI.Developer
         /// <param name="positionStatusText">One line from the real position source, or null.</param>
         /// <param name="logCheckPoint">Writes the current position to the log and returns one line, or null.</param>
         /// <param name="toggleDoorsInAr">Shows or hides a post on every door corner in the camera view; returns whether they are shown. Null without the real position.</param>
+        /// <param name="runSearchTest">
+        /// Runs RQ2's test list (build 28) and returns its summary; it reports progress lines while it
+        /// runs. Null hides the group (no language model in this build).
+        /// </param>
         public DeveloperPanelPresenter(
             VisualElement panel,
             VisualElement hotspot,
@@ -37,7 +41,8 @@ namespace IndoorNavigation.UI.Developer
             MapLibraryPresenter maps = null,
             Func<string> positionStatusText = null,
             Func<string> logCheckPoint = null,
-            Func<bool> toggleDoorsInAr = null)
+            Func<bool> toggleDoorsInAr = null,
+            Func<IProgress<string>, System.Threading.Tasks.Task<string>> runSearchTest = null)
         {
             this.panel = panel ?? throw new ArgumentNullException(nameof(panel), "developer-panel is missing from AppShell.uxml.");
             this.session = session ?? throw new ArgumentNullException(nameof(session));
@@ -109,6 +114,34 @@ namespace IndoorNavigation.UI.Developer
             {
                 statusRefresh = panel.schedule.Execute(Render).Every(StatusRefreshMilliseconds);
                 statusRefresh.Pause();
+            }
+
+            // RQ2's test list: a few minutes on the phone; the panel shows progress and then the summary.
+            SetVisible("rq2-group", runSearchTest != null);
+            if (runSearchTest != null)
+            {
+                Button run = panel.Q<Button>("rq2-run");
+                Label result = panel.Q<Label>("rq2-result");
+                bool running = false;
+                Wire("rq2-run", async () =>
+                {
+                    if (running) return;
+                    running = true;
+                    run.SetEnabled(false);
+                    try
+                    {
+                        result.text = await runSearchTest(new Progress<string>(line => result.text = "Running " + line + "…"));
+                    }
+                    catch (Exception e)
+                    {
+                        result.text = "The test list stopped: " + e.Message;
+                    }
+                    finally
+                    {
+                        running = false;
+                        run.SetEnabled(true);
+                    }
+                });
             }
 
             session.Changed += Render;

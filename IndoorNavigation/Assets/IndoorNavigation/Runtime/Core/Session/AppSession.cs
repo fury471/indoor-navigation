@@ -1693,8 +1693,25 @@ namespace IndoorNavigation.Core.Session
                 Replan("moved while previewing");
             }
 
-            NotifyChanged();
+            // Build 28: a change that only moved the pose. The screens may draw these at a lower rate
+            // than ARKit reports them (ScreenHost), which keeps the phone cool while walking.
+            LastChangeFromPose = true;
+            try
+            {
+                Changed?.Invoke();
+            }
+            finally
+            {
+                LastChangeFromPose = false;
+            }
         }
+
+        /// <summary>
+        /// True while <see cref="Changed"/> is raised for a new pose (build 28), so the screens can draw
+        /// pose-only changes at a steady rate. Anything else the pose triggers (arriving, a floor change, a
+        /// new route) raises its own change too, or shows at the next drawing.
+        /// </summary>
+        public bool LastChangeFromPose { get; private set; }
 
         /// <summary>
         /// Moves the progress forward through every route node the user has reached or walked past.

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using IndoorNavigation.Adapters;
@@ -438,7 +439,9 @@ namespace IndoorNavigation.Tests.UI
                 if (!Visible(button)) return;
                 for (VisualElement p = button.parent; p != null; p = p.parent) if (p is ScrollView) return;
                 Rect bounds = button.worldBound;
-                Assert.GreaterOrEqual(bounds.height, 43, name + ": touch target " + button.name);
+                // Build 28 (decision record 22): chips are 36 pt at Fury's request; everything else keeps 44 pt.
+                bool chip = new[] { "floor-chip", "common-chip", "area-chip", "door-chip", "pick-chip", "need-chip" }.Any(button.ClassListContains);
+                Assert.GreaterOrEqual(bounds.height, chip ? 35 : 43, name + ": touch target " + button.name);
                 Assert.GreaterOrEqual(bounds.yMin, -1, name + ": above screen " + button.name);
                 Assert.LessOrEqual(bounds.yMax, size.y + 1, name + ": below screen " + button.name);
                 Assert.GreaterOrEqual(bounds.xMin, -1, name + ": left edge " + button.name);

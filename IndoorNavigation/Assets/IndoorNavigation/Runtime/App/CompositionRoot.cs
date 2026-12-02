@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using IndoorNavigation.Adapters;
 using IndoorNavigation.Adapters.AR;
@@ -11,6 +12,7 @@ using IndoorNavigation.Adapters.Search;
 using IndoorNavigation.Core.Ports;
 using IndoorNavigation.Core.Positioning;
 using IndoorNavigation.Core.Routing;
+using IndoorNavigation.Core.Search;
 using IndoorNavigation.Core.Session;
 using IndoorNavigation.Core.Venue;
 using IndoorNavigation.UI;
@@ -59,8 +61,11 @@ namespace IndoorNavigation.App
 
         /// <summary>The AR overlay is updated this often, not every frame.</summary>
         private const float OverlaySeconds = 0.2f;
-        private const int CameraOrTouchFps = 60;
-        private const int StandardUiFps = 30;
+        // Frame rates come from RunConfig (build 28); these are the values when it is missing.
+        private const int DefaultUiFps = 30;
+        private int UiFps => config != null ? config.uiFps : DefaultUiFps;
+        private int CameraFps => config != null ? config.cameraFps : DefaultUiFps;
+        private int GestureFps => config != null ? config.gestureFps : 60;
         private static readonly Color OpaqueClearColour = new Color32(0xEE, 0xF0, 0xF2, 0xFF);
 
         [SerializeField] private RunConfig config;
@@ -109,7 +114,7 @@ namespace IndoorNavigation.App
         {
             Debug.Log("[IndoorNavigation] Composition root started");
             QualitySettings.vSyncCount = 0;
-            SetTargetFrameRate(StandardUiFps);
+            SetTargetFrameRate(UiFps);
             if (config == null || document == null)
             {
                 Debug.LogError("[IndoorNavigation] Set RunConfig and UIDocument on CompositionRoot in the Inspector.");
@@ -220,6 +225,7 @@ namespace IndoorNavigation.App
 
             // Build 25: can Apple's on-device language model run here (the RQ2 search)? Asked once at start.
             string onDeviceModel = OnDeviceModel.Availability();
+            onDeviceModelStatus = onDeviceModel;
 
             // 3. The screens: one presenter per screen code (screen index in the blueprint).
             VisualElement root = document.rootVisualElement;
@@ -267,7 +273,8 @@ namespace IndoorNavigation.App
                 Func<string> checkPoint = realPosition == null ? (Func<string>)null : realPosition.LogCheckPoint;
                 var actions = new DeveloperActions(session, placeholderRepository, placeholderPosition, placeholderAttitude, placeholderSearch);
                 Func<bool> doorsInAr = overlay == null ? (Func<bool>)null : () => showDoorsInAr = !showDoorsInAr;
-                var panel = new DeveloperPanelPresenter(panelElement, hotspot, session, actions, maps, positionStatus, checkPoint, doorsInAr);
+                Func<IProgress<string>, Task<string>> searchTest = onDeviceSearch == null ? (Func<IProgress<string>, Task<string>>)null : RunSearchTestAsync;
+                var panel = new DeveloperPanelPresenter(panelElement, hotspot, session, actions, maps, positionStatus, checkPoint, doorsInAr, searchTest);
                 gameObject.AddComponent<DeveloperKeys>().Init(actions, panel, root);
             }
             else
@@ -297,6 +304,42 @@ namespace IndoorNavigation.App
 
         /// <summary>RQ2's search on the on-device model (build 26), or null with the placeholder search.</summary>
         private OnDevicePlaceSearch onDeviceSearch;
+
+        /// <summary>What the on-device model answered when asked at start (build 25), for the logs.</summary>
+        private string onDeviceModelStatus;
+
+        /// <summary>
+        /// RQ2's offline test list (build 28, decision record 22): the building's requests from
+        /// Resources/RQ2/&lt;venue&gt;-requests.txt go to the on-device model's search and to the keyword search,
+        /// one at a time. The results are written as CSV beside the session logs (Files app) and the summary
+        /// to the session log. The visitor's session is not touched.
+        /// </summary>
+        private async Task<string> RunSearchTestAsync(IProgress<string> progress)
+        {
+            VenuePackage venue = session?.Venue;
+            if (venue == null || onDeviceSearch == null) return "Choose a building first.";
+            string listName = "RQ2/" + venue.Id.ToLowerInvariant() + "-requests";
+            var list = Resources.Load<TextAsset>(listName);
+            if (list == null) return "No RQ2 test list for " + venue.Name + " (Resources/" + listName + ".txt).";
+            IReadOnlyList<SearchCase> cases = SearchBenchmark.Parse(list.text);
+            OnDevicePlaceSearch model = onDeviceSearch;
+            var systems = new List<(string Name, Func<SearchRequest, CancellationToken, Task<SearchAnswer>> Search)>
+            {
+                ("model", (r, c) => model.SearchAsync(r, c)),
+                ("keywords", (r, c) => Task.FromResult(PlaceholderPlaceSearch.SearchCatalogue(venue, r))),
+            };
+            session.LogExternal("rq2test", "start: " + cases.Count + " requests, package " + venue.PackageVersion + ", " + onDeviceModelStatus);
+            IReadOnlyList<SearchCaseResult> results = await SearchBenchmark.RunAsync(cases, systems,
+                text => new SearchRequest(venue.Id, venue.PackageVersion, text, null, false), progress, CancellationToken.None);
+            string summary = SearchBenchmark.Summary(results);
+            string folder = Path.Combine(Application.persistentDataPath, "SessionLogs");
+            Directory.CreateDirectory(folder);
+            string file = Path.Combine(folder, "rq2-test-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) + ".csv");
+            File.WriteAllText(file, SearchBenchmark.Csv(results));
+            foreach (string line in summary.Split('\n')) session.LogExternal("rq2test", line);
+            session.LogExternal("rq2test", "saved " + Path.GetFileName(file));
+            return summary + "\nSaved " + Path.GetFileName(file) + " with the session logs (Files app).";
+        }
 
         /// <summary>ARKit's feature points for screen 1's positioning guide (build 24); null in the Editor.</summary>
         private FeaturePointFeed featurePoints;
@@ -430,8 +473,9 @@ namespace IndoorNavigation.App
 
         /// <summary>
         /// Thermal & battery budget:
-        /// - 60 fps only while the live camera feed is shown or a map/3D gesture is in flight; 30 fps on
-        ///   static 2D UI and while on-device smart search runs.
+        /// - Frame rates from RunConfig (build 28): 60 fps only while a map or 3D gesture is in flight; 30 fps
+        ///   on 2D screens, while on-device smart search runs, and with the camera feed (it was 60 there in
+        ///   c350ed2; halving it was the largest cut left in Unity's own drawing).
         /// - Behind opaque screens, skips the 4K ARCameraBackground video/depth blit and 3D culling while
         ///   keeping the Camera's solid clear (for UI Toolkit) and ARSession 6DoF tracking alive.
         /// - LiDAR environment depth (AROcclusionManager) runs only when 3D AR geometry is visible.
@@ -483,7 +527,7 @@ namespace IndoorNavigation.App
                 }
             }
 
-            SetTargetFrameRate(cameraVisible || session.View.Interacting ? CameraOrTouchFps : StandardUiFps);
+            SetTargetFrameRate(session.View.Interacting ? GestureFps : cameraVisible ? CameraFps : UiFps);
         }
 
         private static VisualElement ScreenElement(VisualElement root, string code) => root.Q<VisualElement>("screen-" + code);

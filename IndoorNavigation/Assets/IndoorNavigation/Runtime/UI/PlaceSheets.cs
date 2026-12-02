@@ -174,6 +174,13 @@ namespace IndoorNavigation.UI
         private IVisualElementScheduledItem stripScroll;
         private bool detailsOpen;
 
+        // Build 28: places that share a pin, listed as chips to swipe under the map when the pin is tapped.
+        private readonly VisualElement pick;
+        private readonly Label pickTitle;
+        private readonly ScrollView pickChips;
+        private readonly List<Place> picking = new List<Place>();
+        private string pickKey;
+
         public PlaceMap(VisualElement root, AppSession session, ReportSheet report)
         {
             this.session = session;
@@ -198,8 +205,22 @@ namespace IndoorNavigation.UI
             overlay.Add(holder);
             map.WholeFloor = true;
             map.EnableInteraction(session.SetViewInteraction);
-            map.MarkerTapped += i => { if (i >= 0 && i < shownPlaces.Count) Select(shownPlaces[i]); };
-            map.Tapped += (x, z) => { if (session.BrowsedCatalogue) Select(null); };
+            map.MarkerTapped += i => { picking.Clear(); if (i >= 0 && i < shownPlaces.Count) Select(shownPlaces[i]); };
+            map.GroupTapped += OpenPick;
+            map.Tapped += (x, z) => { picking.Clear(); if (session.BrowsedCatalogue) Select(null); else Render(); };
+            pick = new VisualElement { name = "place-pick" };
+            pick.AddToClassList("pick-strip");
+            pick.AddToClassList(ScreenPresenter.AnimateInClass);
+            pickTitle = new Label { pickingMode = PickingMode.Ignore };
+            pickTitle.AddToClassList("pick-title");
+            pick.Add(pickTitle);
+            pickChips = new ScrollView(ScrollViewMode.Horizontal) { name = "place-pick-chips" };
+            pickChips.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            pickChips.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+            pickChips.AddToClassList("pick-chips");
+            pick.Add(pickChips);
+            overlay.Insert(overlay.IndexOf(holder) + 1, pick); // right under the map, over the cards
+            ScreenPresenter.SetVisible(pick, false);
             strip = new ScrollView(ScrollViewMode.Horizontal) { name = "place-strip" };
             strip.AddToClassList("place-strip");
             strip.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
@@ -232,6 +253,9 @@ namespace IndoorNavigation.UI
                 autoSelected = false;
                 detailsOpen = false;
                 stripKey = null;
+                picking.Clear();
+                pickKey = null;
+                ScreenPresenter.SetVisible(pick, false);
                 return;
             }
 
@@ -266,6 +290,58 @@ namespace IndoorNavigation.UI
             ScreenPresenter.SetVisible(card, !cards || detailsOpen);
             if (cards) RenderStrip();
             RenderCard();
+            RenderPick();
+        }
+
+        /// <summary>A pin for several places was tapped: list them as chips, and choose the first in 4d.</summary>
+        private void OpenPick(IReadOnlyList<int> members)
+        {
+            picking.Clear();
+            foreach (int i in members)
+                if (i >= 0 && i < shownPlaces.Count) picking.Add(shownPlaces[i]);
+            if (picking.Count == 0) return;
+            if (selected == null || !picking.Contains(selected)) selected = session.BrowsedCatalogue ? null : picking[0];
+            Render();
+        }
+
+        /// <summary>
+        /// The chips for a shared pin (build 28): one per place, swiped sideways like the suggestion chips,
+        /// the chosen one filled. A chip chooses its place (6: its card; 4d: its card in the row).
+        /// </summary>
+        private void RenderPick()
+        {
+            picking.RemoveAll(p => !shownPlaces.Contains(p));
+            bool show = picking.Count > 1;
+            ScreenPresenter.SetVisible(pick, show);
+            if (!show) { pickKey = null; return; }
+            var key = new System.Text.StringBuilder(selected?.Id ?? "");
+            foreach (Place p in picking) key.Append('|').Append(p.Id);
+            if (key.ToString() == pickKey) return;
+            pickKey = key.ToString();
+            pickTitle.text = picking.Count + " places here";
+            pickChips.Clear();
+            foreach (Place place in picking)
+            {
+                bool on = place == selected;
+                var chip = new Button(() => Select(place)) { tooltip = place.Name };
+                chip.AddToClassList("pick-chip");
+                chip.EnableInClassList("pick-chip--on", on);
+                if (!session.BrowsedCatalogue)
+                {
+                    var number = new Label((places.IndexOf(place) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)) { pickingMode = PickingMode.Ignore };
+                    number.AddToClassList("pick-number");
+                    chip.Add(number);
+                }
+                else
+                {
+                    var icon = new NavigationIcon(Wording.IconOfPlace(place), on ? NavigationIcon.White : NavigationIcon.Ink) { pickingMode = PickingMode.Ignore };
+                    icon.AddToClassList("pick-icon");
+                    chip.Add(icon);
+                }
+
+                chip.Add(new Label(place.Name) { pickingMode = PickingMode.Ignore });
+                pickChips.Add(chip);
+            }
         }
 
         /// <summary>
@@ -406,7 +482,9 @@ namespace IndoorNavigation.UI
                 shownPlaces.Add(p);
                 // 4d numbers the pins as the cards; 6 (browsing) keeps plain pins.
                 int number = session.BrowsedCatalogue ? 0 : places.IndexOf(p) + 1;
-                markers.Add(new RouteView.Marker(node.X, node.Z, p == selected, number));
+                // Build 28: places in one room (or of one kind) a few metres apart share a pin.
+                string group = p.ParentId ?? p.Type;
+                markers.Add(new RouteView.Marker(node.X, node.Z, p == selected, number, group));
             }
 
             map.Markers = markers;
@@ -419,7 +497,9 @@ namespace IndoorNavigation.UI
             card.Clear();
             if (selected == null)
             {
-                NavigationPanels.Text(card, shownPlaces.Count == 0 ? "No places on this floor." : "Tap a pin to see the place.", "body");
+                NavigationPanels.Text(card, shownPlaces.Count == 0 ? "No places on this floor."
+                    : picking.Count > 1 ? "Choose one of the places above." // build 28: a shared pin's chips
+                    : "Tap a pin to see the place.", "body");
                 return;
             }
 

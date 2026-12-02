@@ -65,7 +65,11 @@ namespace IndoorNavigation.Adapters.Tests
             Assert.IsNotNull(toilet);
             Assert.AreEqual(24.1, toilet.LengthMetres, 0.5, "Along the corridor's middle and through the toilet lobby's doorway (build 17).");
 
-            Route up = RoutePlanner.FindRoute(venue.Graph, "n-vr-lab", "stairs-3", new RouteOptions());
+            // Package 1.7.1: Stairs S1 and the lifts stand side by side, so the shortest way up may be either;
+            // the way by Stairs S1 is the route through its flights (build 26's route options offer both).
+            ConnectorGroup s1 = ConnectorGroup.Of(venue.Graph, RouteChoiceSettings.Default.ConnectorBankMetres)
+                .First(g => g.Kind == EdgeKind.Stairs && g.Nodes.Any(n => n.Floor == 1));
+            Route up = RoutePlanner.FindRoute(venue.Graph, "n-vr-lab", "stairs-3", new RouteOptions().Via(s1.Edges));
             Assert.IsNotNull(up);
             Assert.IsTrue(up.UsesStairs);
             Route stepFree = RoutePlanner.FindRoute(venue.Graph, "n-vr-lab", "stairs-3", new RouteOptions(true));
@@ -74,8 +78,12 @@ namespace IndoorNavigation.Adapters.Tests
             Assert.IsFalse(stepFree.UsesStairs);
 
             MiniatureModel model = MiniatureBuilder.Build(venue, up, new PlanPose(1, 42.94, 61.96, 0), 1);
-            CollectionAssert.AreEqual(new[] { 1, 3 }, model.Floors.Select(f => f.Floor).ToList(),
-                "The exploded view stacks the floors walked on; the stairs only pass floor 2 (build 21).");
+            // Package 1.7.1 (build 28): Fury's stairs entries put each flight where it is entered, so the way up
+            // leaves the first flight on floor 2 and walks round the landing to the next: floor 2 is walked on.
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, model.Floors.Select(f => f.Floor).ToList(),
+                "The exploded view stacks the floors walked on (build 21); with stairs entries that includes floor 2's landing.");
+            Assert.IsTrue(venue.Graph.Edges.Any(e => e.IsFloorLink && e.FromId.StartsWith("se-") && e.ToId.StartsWith("se-")),
+                "Stairs S1's flights run from a floor's way up to the next floor's way down (package 1.7.1).");
         }
 
         [Test]

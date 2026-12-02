@@ -1537,3 +1537,41 @@ Button.locate-chip:active { background-color: var(--accent-soft); }
 .route-choice__minutes { font-size: 18px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; color: var(--text); }
 .route-tag { margin: 0; padding: 2px 7px; border-radius: 9px; border-width: 1px; border-color: #9AA4B0; background-color: #FFFFFF; color: #14171F; font-size: 12px; -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; white-space: nowrap; }
 .route-tag--on { border-color: var(--accent); background-color: var(--accent); color: #FFFFFF; }
+
+/* Build 28 · motion. Short entrances, opacity and translate only (transforms: no new layout while they run),
+   so they cost a few repaints and then nothing. Screens fade in; overlays fade while their sheet slides up;
+   elements marked .animate-in (screen 1's fold) fade and slide in. */
+.screen-host { transition-property: opacity; transition-duration: 0.14s; transition-timing-function: ease-out; }
+.screen-host.screen-entering { opacity: 0; }
+.overlay { transition-property: opacity; transition-duration: 0.18s; transition-timing-function: ease-out; }
+.overlay > .sheet { transition-property: translate; transition-duration: 0.24s; transition-timing-function: ease-out-cubic; }
+.overlay.revealing { opacity: 0; }
+.overlay.revealing > .sheet { translate: 0 32px; }
+.animate-in { transition-property: opacity, translate; transition-duration: 0.18s, 0.22s; transition-timing-function: ease-out, ease-out-cubic; }
+.animate-in.revealing { opacity: 0; translate: 0 -8px; }
+
+/* Build 28 · smaller chips (Fury, 2 Dec): 36 pt high, 13 px, instead of 44 pt and 14 px. Apple's guideline
+   is a 44 x 44 pt hit target; the chips keep 6 pt between them, and every chip still opens the same
+   thing as a full-size row or button elsewhere on the screen. */
+.common-chip, .area-chip, .floor-chip, .door-chip, .pick-chip {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 12px;
+    margin: 0 6px 6px 0;
+    border-radius: 18px;
+    font-size: 13px;
+}
+.need-chip { min-height: 36px; padding: 2px 6px 2px 12px; border-radius: 18px; }
+.need-text { font-size: 13px; }
+
+/* Build 28 · places that overlap on the map are one pin with a count; tapping it lists them as chips. */
+.pick-strip { flex-shrink: 0; margin: 8px -16px 0 -16px; }
+.pick-title { margin-left: 18px; }
+.pick-chips > .unity-scroll-view__content-viewport > .unity-scroll-view__content-container { flex-direction: row; padding: 0 16px; }
+.pick-title { margin: 0 0 6px 2px; padding: 0; font-size: 13px; color: var(--muted); }
+.pick-chip { flex-direction: row; align-items: center; flex-shrink: 0; border-width: 1px; border-color: var(--border); background-color: var(--surface); color: var(--text); -unity-font-definition: url("Fonts/AtkinsonHyperlegible-Bold.ttf"); -unity-font-style: normal; }
+.pick-chip--on { border-color: var(--accent); background-color: var(--accent); color: #FFFFFF; }
+.pick-chip > .pick-icon { flex-shrink: 0; width: 20px; height: 20px; margin: 0 6px 0 -4px; }
+.pick-chip > Label { margin: 0; padding: 0; -unity-text-align: middle-left; white-space: nowrap; }
+.pick-number { flex-shrink: 0; width: 20px; height: 20px; margin: 0 6px 0 -6px; border-radius: 10px; background-color: var(--ground); font-size: 11px; -unity-text-align: middle-center; color: var(--text); }
+.pick-chip--on > .pick-number { background-color: #FFFFFF; color: var(--accent); }

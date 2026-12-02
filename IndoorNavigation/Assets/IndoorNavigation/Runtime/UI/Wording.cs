@@ -142,6 +142,22 @@ namespace IndoorNavigation.UI
             }
         }
 
+        /// <summary>
+        /// The keyword-search banner on 4 (build 28), saying in plain words why smart search did not answer,
+        /// from the adapter's reason: Apple Intelligence off, the model still downloading, a phone that cannot
+        /// run it, or no answer within the time allowed.
+        /// </summary>
+        public static string KeywordBanner(string reason)
+        {
+            string r = reason ?? "";
+            const string tail = " Showing keyword matches.";
+            if (r.Contains("appleIntelligenceNotEnabled")) return "Smart search needs Apple Intelligence, which is off on this phone." + tail;
+            if (r.Contains("modelNotReady")) return "Smart search is still getting ready on this phone." + tail;
+            if (r.Contains("deviceNotEligible") || r.Contains("needs iOS") || r.Contains("not in this build")) return "This phone can't run smart search." + tail;
+            if (r.StartsWith("no answer within", StringComparison.Ordinal)) return "Smart search took too long." + tail;
+            return "Smart search is unavailable." + tail;
+        }
+
         /// <summary>"Record checked 19 Oct" from the catalogue's ISO date; the text as it is when it is not one.</summary>
         public static string Checked(string isoDate)
         {

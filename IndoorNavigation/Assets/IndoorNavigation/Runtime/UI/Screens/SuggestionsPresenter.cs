@@ -91,6 +91,11 @@ namespace IndoorNavigation.UI.Screens
             SearchAnswer answer = Session.Answer;
 
             SetVisible(banner, answer != null && answer.ViaKeywords && !browsing);
+            if (answer != null && answer.ViaKeywords)
+            {
+                Label bannerText = banner.Q<Label>(className: "banner-text");
+                if (bannerText != null) bannerText.text = Wording.KeywordBanner(answer.FallbackReason);
+            }
             bool showNeed = !none && !browsing && answer?.Need != null && !Session.Searching;
             SetVisible(needRow, showNeed);
             needText.text = answer?.Need ?? "";

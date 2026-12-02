@@ -7,7 +7,7 @@
             <ui:Label text="The app works in buildings that have been mapped. Pick yours to download its map." class="body" />
             <ui:TextField name="query" tooltip="Search by building name" class="text-field" />
             <ui:Label name="supported-label" text="Supported buildings" class="section-label" />
-            <ui:ScrollView name="venue-list" class="visitor-scroll" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden" />
+            <ui:ScrollView name="venue-list" class="visitor-scroll keyboard-pad" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden" />
             <ui:VisualElement name="empty" class="empty-state">
                 <ui:VisualElement name="empty-icon" class="icon-tile icon-tile--large" />
                 <ui:Label text="No supported building matches" class="sheet-title empty-title" />

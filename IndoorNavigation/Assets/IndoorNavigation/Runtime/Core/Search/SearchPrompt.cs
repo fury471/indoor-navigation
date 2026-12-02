@@ -26,7 +26,8 @@ namespace IndoorNavigation.Core.Search
             + "- ask: only when the best places meet different needs and the visitor's answer would change which place is best. Write one short question, a one-line reason (for example: This building has both.), and two or three short answers, each with the places it leads to.\n"
             + "- none: no place fits. Then give up to two short things to search for instead that the list does have.\n"
             + "Always write need: two to five plain English words for what the visitor needs, such as Print a document.\n"
-            + "If the visitor has already answered a question, do not ask again.";
+            + "If the visitor has already answered a question, do not ask again.\n"
+            + "The visitor may write in English or Swedish. Always answer in English.";
 
         public static string Request(SearchRequest request, CatalogueFacts places, bool allowQuestion)
         {

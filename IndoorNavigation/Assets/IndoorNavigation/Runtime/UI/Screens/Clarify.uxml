@@ -9,7 +9,7 @@
             <ui:Button name="back" tooltip="Back to your request" class="back-button back-button--surface" />
             <ui:Label text="Your request" class="strong header-title" />
         </ui:VisualElement>
-        <ui:ScrollView name="talk" class="visitor-scroll" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden">
+        <ui:ScrollView name="talk" class="visitor-scroll keyboard-pad" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden">
             <ui:Label name="request" class="bubble" />
             <ui:Label name="answer" class="bubble" />
             <ui:VisualElement name="loading" class="row card loading-card">
@@ -20,7 +20,7 @@
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement name="skeletons" />
-            <ui:VisualElement name="question-group" class="card question-card">
+            <ui:VisualElement name="question-group" class="card question-card animate-in">
                 <ui:VisualElement class="row question-badge">
                     <ui:VisualElement name="question-icon" class="badge-icon" />
                     <ui:Label text="One quick question" class="small" />
@@ -28,15 +28,15 @@
                 <ui:Label name="question" class="question-text" />
                 <ui:Label name="question-reason" class="small" />
             </ui:VisualElement>
-            <ui:VisualElement name="options" class="list-card options-card" />
-            <ui:VisualElement name="refine-group" class="card question-card">
+            <ui:VisualElement name="options" class="list-card options-card animate-in" />
+            <ui:VisualElement name="refine-group" class="card question-card animate-in">
                 <ui:Label text="Add a detail" class="question-text" />
                 <ui:Label text="Your words are kept. Add what matters, such as what you have with you or how soon you need it." class="small" />
             </ui:VisualElement>
         </ui:ScrollView>
         <ui:Label name="takes" text="Usually takes a few seconds" class="small takes-note" />
         <ui:Button name="cancel" text="Cancel" class="button" />
-        <ui:VisualElement name="details-row" class="row details-row">
+        <ui:VisualElement name="details-row" class="row details-row keyboard-lift">
             <ui:TextField name="details" tooltip="Add a detail" class="text-field details-field" />
             <ui:Button name="send" tooltip="Send" class="send-button" />
         </ui:VisualElement>

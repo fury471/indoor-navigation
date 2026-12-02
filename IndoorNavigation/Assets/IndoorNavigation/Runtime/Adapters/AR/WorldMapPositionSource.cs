@@ -238,9 +238,20 @@ namespace IndoorNavigation.Adapters.AR
             return anchorPoseBuffer;
         }
 
+        /// <summary>
+        /// How often the corners' anchors are read again (build 28): ARKit moves them only when it corrects
+        /// its map, so five times a second follows those corrections without reading every anchor each frame.
+        /// </summary>
+        public const float AnchorSeconds = 0.2f;
+
+        private float nextAnchorsAt;
+
         private void RefreshAnchorAlignment()
         {
             if (!useAnchorAlignment || !inMapFrame || mapRecord == null) return;
+            float now = Time.realtimeSinceStartup;
+            if (now < nextAnchorsAt) return;
+            nextAnchorsAt = now + AnchorSeconds;
             Dictionary<string, ArMark> poses = ReadAnchorPoses();
             if (!AnchorsMoved(poses)) return;
             List<ArMark> live = mapRecord.ResolveMarks(poses);

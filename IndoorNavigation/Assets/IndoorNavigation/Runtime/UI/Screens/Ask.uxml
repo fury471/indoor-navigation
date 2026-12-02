@@ -15,7 +15,7 @@
             <ui:Label text="Describe it in your own words, or name a place." class="body" />
         </ui:VisualElement>
         <ui:TextField name="request" tooltip="A place or what you need" class="text-field" />
-        <ui:ScrollView class="visitor-scroll" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden">
+        <ui:ScrollView class="visitor-scroll keyboard-pad" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden">
             <ui:VisualElement name="typing">
                 <ui:Label text="Places · go straight to route" class="section-label ask-first-label" />
                 <ui:VisualElement name="typed-places" class="list-card" />

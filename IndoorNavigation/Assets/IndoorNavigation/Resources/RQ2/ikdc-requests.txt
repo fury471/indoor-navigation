@@ -1,0 +1,32 @@
+# RQ2 offline test list for IKDC (build 28). Developer panel → "Run the RQ2 test list".
+# One request per line: request | place IDs that would be a right answer (any of them) | what it tests.
+# An empty second field means the building has nothing for it, so "nothing matches" is the right answer.
+# The right answers are the places in package 1.7.1's catalogue; change them here when the catalogue changes.
+# Needs described in everyday words
+I need a document printed now or my document is gone, I need a new one | printer-3 | printer, Fury's case
+Where can I print my slides? | printer-3 | printer
+I need to make a copy of a form | printer-3 | printer, synonym
+I need to charge my phone | type-c-cables-and-power-adapters | cables, need not named
+My laptop is almost out of battery | type-c-cables-and-power-adapters | cables, need not named
+I forgot my USB-C cable at home | type-c-cables-and-power-adapters | cables
+I want to try virtual reality | meta-quest-headsets, vr-lab, vr-lab-east | headsets or the lab
+Can I borrow a VR headset? | meta-quest-headsets | headsets
+I'm hungry | restaurant, dining-hall, restaurant-reception | food, need not named
+Where can I get lunch? | restaurant, dining-hall, restaurant-reception | food
+Somewhere to sit down and eat my own food | dining-hall, restaurant | dining hall
+I need the bathroom | toilets-1, toilet-1, toilet-2, wc-2, wc-west-2, wc-north-2 | toilet, synonym
+I need to wash my hands | toilets-1, toilet-1, toilet-2, wc-2, wc-west-2, wc-north-2 | toilet, need not named
+I can't use stairs, how do I get to the third floor? | lifts-1, lifts-2, lifts-3 | lift
+I'm in a wheelchair and need to go up a floor | lifts-1, lifts-2, lifts-3 | lift, need not named
+I want to walk up to the next floor | stairs-s1, stairs-s1-2, stairs-s1-3, stairs-west-2, stairs-west-3 | stairs
+I have a lecture in the classroom on floor 3 | room-310 | room by use
+I need a computer to work on | room-308 | room by use
+Where can my group meet to work together? | room-216, room-217 | room by use
+Where is the 3D lab? | room-294 | room by name
+# Swedish (the model supports it on this phone; the screens stay in English)
+Jag behöver skriva ut ett dokument | printer-3 | Swedish, printer
+Var kan jag äta lunch? | restaurant, dining-hall, restaurant-reception | Swedish, food
+# Nothing in the building's records
+Where is the gym? |  | no match
+I need to withdraw cash |  | no match
+Is there a swimming pool here? |  | no match

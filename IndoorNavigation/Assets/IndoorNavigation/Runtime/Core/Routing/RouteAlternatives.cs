@@ -31,11 +31,12 @@ namespace IndoorNavigation.Core.Routing
         /// </param>
         /// <param name="penaltyRounds">How many penalised routes are tried.</param>
         /// <param name="connectorBankMetres">
-        /// Lifts (or stairs) whose doors are this close on a floor they share are one choice for the visitor,
-        /// such as two lift cars in one lobby.
+        /// Lifts (or stairs) of one kind this close on a floor they share are one choice for the visitor:
+        /// two lift cars in one lobby, or one stairwell's flights, entered at either end of the landing
+        /// (build 28: package 1.7.1 enters each flight where Fury labelled it, about 6 m apart on floor 2).
         /// </param>
         public RouteChoiceSettings(int maxRoutes = 3, double maxStretch = 1.5, double maxSharing = 0.8,
-            double penalty = 1.0, int penaltyRounds = 2, double connectorBankMetres = 4.0)
+            double penalty = 1.0, int penaltyRounds = 2, double connectorBankMetres = 8.0)
         {
             if (maxRoutes < 1) throw new ArgumentOutOfRangeException(nameof(maxRoutes));
             if (maxStretch < 1) throw new ArgumentOutOfRangeException(nameof(maxStretch));

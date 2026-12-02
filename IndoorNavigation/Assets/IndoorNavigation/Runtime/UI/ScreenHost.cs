@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using IndoorNavigation.Core.Session;
 using UnityEngine;
@@ -20,7 +21,7 @@ namespace IndoorNavigation.UI
         public ScreenHost(AppSession session)
         {
             this.session = session;
-            session.Changed += Refresh;
+            session.Changed += OnSessionChanged;
         }
 
         /// <summary>The gap between the toast and the sheet under it.</summary>
@@ -44,6 +45,8 @@ namespace IndoorNavigation.UI
         /// showing, so it never covers the instruction card at the top. It sits over the screens, so a
         /// screen change does not cut it short, and it takes no touches.
         /// </summary>
+        private KeyboardAvoidance keyboard;
+
         public void AttachToast(VisualElement app)
         {
             toastLayer = new VisualElement { name = "toast-layer", pickingMode = PickingMode.Ignore };
@@ -60,6 +63,7 @@ namespace IndoorNavigation.UI
             app.Add(toastLayer);
             ScreenPresenter.SetVisible(toastLayer, false);
             ScreenPresenter.AttachKeyboardGuard(app.parent ?? app);
+            keyboard = KeyboardAvoidance.Attach(app.parent ?? app); // build 28: fields ride above the keyboard
         }
 
         private void RenderToast()
@@ -119,9 +123,48 @@ namespace IndoorNavigation.UI
             }
         }
 
+        /// <summary>
+        /// The fastest the screens are drawn again for a new pose alone (build 28): 20 times a second, a
+        /// step of 7 cm at walking pace. ARKit reports a pose every frame the phone moves (up to 60 a
+        /// second); drawing the screens that often warmed the phone without showing anything more.
+        /// Every other change of the session is drawn at once.
+        /// </summary>
+        public const long PoseRefreshMilliseconds = 50;
+
+        private long lastRefreshAt = -PoseRefreshMilliseconds; // never drawn yet: the first pose draws at once
+        private IVisualElementScheduledItem trailingRefresh;
+
+        private void OnSessionChanged()
+        {
+            VisualElement scheduler = toastLayer?.parent;
+            long now = NowMilliseconds();
+            if (!session.LastChangeFromPose || scheduler == null || now - lastRefreshAt >= PoseRefreshMilliseconds)
+            {
+                trailingRefresh?.Pause();
+                lastRefreshAt = now;
+                Refresh();
+                return;
+            }
+
+            // Too soon after the last drawing: draw once more when the interval is up, with the newest pose.
+            if (trailingRefresh == null)
+            {
+                trailingRefresh = scheduler.schedule.Execute(() =>
+                {
+                    lastRefreshAt = NowMilliseconds();
+                    Refresh();
+                });
+            }
+
+            trailingRefresh.ExecuteLater(Math.Max(1, PoseRefreshMilliseconds - (now - lastRefreshAt)));
+        }
+
+        private static long NowMilliseconds() => (long)(Time.realtimeSinceStartupAsDouble * 1000.0);
+
         public void Add(string screenCode, ScreenPresenter presenter)
         {
             presenters[screenCode] = presenter;
+            presenter.Root.AddToClassList("screen-host"); // build 28: screens fade in (Tokens.uss)
             ScreenPresenter.SetVisible(presenter.Root, false);
         }
 
@@ -145,6 +188,7 @@ namespace IndoorNavigation.UI
                 ScreenPresenter.DismissKeyboard(current?.Root ?? next.Root);
                 if (current != null) ScreenPresenter.SetVisible(current.Root, false);
                 ScreenPresenter.SetVisible(next.Root, true);
+                ScreenPresenter.PlayIn(next.Root, "screen-entering");
                 current = next;
                 current.Shown();
             }

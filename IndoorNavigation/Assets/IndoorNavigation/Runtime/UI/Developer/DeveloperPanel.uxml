@@ -37,6 +37,13 @@
                 <ui:Button name="lower" text="Lower · 2D" />
             </ui:VisualElement>
         </ui:VisualElement>
+        <ui:VisualElement name="rq2-group" class="developer-group">
+            <ui:Label text="RQ2 test list: on-device model against keyword search" class="small" />
+            <ui:VisualElement class="developer-buttons">
+                <ui:Button name="rq2-run" text="Run the RQ2 test list" />
+            </ui:VisualElement>
+            <ui:Label name="rq2-result" class="small" />
+        </ui:VisualElement>
         <ui:VisualElement class="developer-group">
             <ui:Label text="Search (canned answers)" class="small" />
             <ui:VisualElement class="developer-buttons">

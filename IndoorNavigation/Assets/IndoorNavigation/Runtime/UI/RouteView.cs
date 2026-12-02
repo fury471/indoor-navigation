@@ -128,13 +128,20 @@ namespace IndoorNavigation.UI
         /// <summary>A place shown on the map for choosing (screens 4d, 6).</summary>
         public readonly struct Marker
         {
-            public Marker(double x, double z, bool selected, int number = 0)
+            public Marker(double x, double z, bool selected, int number = 0, string group = null)
             {
                 X = x;
                 Z = z;
                 Selected = selected;
                 Number = number;
+                Group = group;
             }
+
+            /// <summary>
+            /// What the place belongs to (its room, else its type), so places of one room or kind a few
+            /// metres apart share a pin however far the map is zoomed in (build 28); null for none.
+            /// </summary>
+            public string Group { get; }
 
             public double X { get; }
             public double Z { get; }
@@ -145,7 +152,17 @@ namespace IndoorNavigation.UI
         }
 
         /// <summary>Pins to draw on this floor (4d, 6); empty for none.</summary>
-        public IReadOnlyList<Marker> Markers { get; set; } = Array.Empty<Marker>();
+        public IReadOnlyList<Marker> Markers
+        {
+            get => markers;
+            set
+            {
+                markers = value ?? Array.Empty<Marker>();
+                groupMarkers = null; // the same list may come back with new contents
+            }
+        }
+
+        private IReadOnlyList<Marker> markers = Array.Empty<Marker>();
 
         /// <summary>A position being set by hand (1c): a dot, with an arrow when a heading has been chosen.</summary>
         public (double X, double Z, double? Heading)? Placing { get; set; }
@@ -155,6 +172,18 @@ namespace IndoorNavigation.UI
 
         /// <summary>A short tap on a marker, by its index in <see cref="Markers"/> (4d, 6).</summary>
         public event Action<int> MarkerTapped;
+
+        /// <summary>
+        /// A short tap on a pin that stands for several places (build 28), with their indices in
+        /// <see cref="Markers"/>, in the markers' order. Without a handler, the tap goes to the first of them.
+        /// </summary>
+        public event Action<IReadOnlyList<int>> GroupTapped;
+
+        /// <summary>Pins closer than this on screen are drawn as one, with a count (build 28).</summary>
+        public const float GroupPixels = 30f;
+
+        /// <summary>Places of the same <see cref="Marker.Group"/> within this distance share a pin at any zoom.</summary>
+        public const double GroupMetres = 3.0;
 
         /// <summary>Frames the floor's whole plan rather than the route (1c, 6), until a route is shown.</summary>
         public bool WholeFloor { get; set; }
@@ -304,20 +333,23 @@ namespace IndoorNavigation.UI
             if (!TryMapping(out ScreenTransform map)) return;
             int best = -1;
             float nearest = MarkerHitPixels;
-            for (int i = 0; i < Markers.Count; i++)
+            List<List<int>> groups = Groups(map);
+            for (int g = 0; g < groups.Count; g++)
             {
-                Vector2 pin = map.ToScreen(Markers[i].X, Markers[i].Z) + new Vector2(0, -14f); // the pin's head
+                Vector2 pin = GroupTip(map, groups[g]) + new Vector2(0, -14f); // the pin's head
                 float d = Vector2.Distance(pin, local);
                 if (d < nearest)
                 {
                     nearest = d;
-                    best = i;
+                    best = g;
                 }
             }
 
             if (best >= 0 && MarkerTapped != null)
             {
-                MarkerTapped(best);
+                List<int> members = groups[best];
+                if (members.Count > 1 && GroupTapped != null) GroupTapped(members);
+                else MarkerTapped(members[0]);
                 return;
             }
 
@@ -536,12 +568,27 @@ namespace IndoorNavigation.UI
         /// </summary>
         private void DrawMarkers(Painter2D painter, ScreenTransform map)
         {
+            List<List<int>> groups = Groups(map);
             for (int pass = 0; pass < 2; pass++)
             {
-                for (int i = 0; i < Markers.Count; i++)
+                foreach (List<int> group in groups)
                 {
-                    Marker m = Markers[i];
-                    if (m.Selected != (pass == 1)) continue;
+                    bool chosen = false;
+                    foreach (int i in group) chosen |= Markers[i].Selected;
+                    if (chosen != (pass == 1)) continue;
+                    if (group.Count > 1)
+                    {
+                        // Several places in one spot: one disc with their count (the label is placed with the numbers).
+                        Vector2 foot = GroupTip(map, group);
+                        Color fill = chosen ? Accent : Ink;
+                        painter.strokeColor = fill;
+                        painter.lineWidth = 2.5f;
+                        Line(painter, foot + new Vector2(0, -NumberPinLift + NumberPinRadius), foot);
+                        Dot(painter, foot + new Vector2(0, -NumberPinLift), NumberPinRadius + 2f, fill, 2f);
+                        continue;
+                    }
+
+                    Marker m = Markers[group[0]];
                     Vector2 tip = map.ToScreen(m.X, m.Z);
                     if (m.Number > 0)
                     {
@@ -1284,14 +1331,85 @@ namespace IndoorNavigation.UI
 
         private readonly List<Label> markerNumbers = new List<Label>();
 
+        private readonly List<List<int>> groupCache = new List<List<int>>();
+        private IReadOnlyList<Marker> groupMarkers;
+        private ScreenTransform groupMap;
+
+        /// <summary>
+        /// The pins as drawn (build 28): markers closer than <see cref="GroupPixels"/> on screen, or of one
+        /// group within <see cref="GroupMetres"/>, are one pin, joined transitively (single linkage), so two
+        /// items on the same shelf never hide each other. Recomputed only when the markers or the map's
+        /// scale or position change; a few dozen pins take well under a millisecond.
+        /// </summary>
+        private List<List<int>> Groups(ScreenTransform map)
+        {
+            if (ReferenceEquals(groupMarkers, Markers) && map.ApproxEquals(groupMap) && groupCache.Count > 0) return groupCache;
+            groupMarkers = Markers;
+            groupMap = map;
+            groupCache.Clear();
+            int n = Markers.Count;
+            var parent = new int[n];
+            var screen = new Vector2[n];
+            for (int i = 0; i < n; i++)
+            {
+                parent[i] = i;
+                screen[i] = map.ToScreen(Markers[i].X, Markers[i].Z);
+            }
+
+            int Root(int i)
+            {
+                while (parent[i] != i) i = parent[i] = parent[parent[i]];
+                return i;
+            }
+
+            for (int i = 0; i < n; i++)
+                for (int j = i + 1; j < n; j++)
+                {
+                    Marker a = Markers[i], b = Markers[j];
+                    bool near = Vector2.Distance(screen[i], screen[j]) < GroupPixels;
+                    bool same = a.Group != null && a.Group == b.Group
+                                && Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z)) <= GroupMetres;
+                    if (near || same) parent[Root(i)] = Root(j);
+                }
+
+            var byRoot = new Dictionary<int, List<int>>();
+            for (int i = 0; i < n; i++)
+            {
+                int r = Root(i);
+                if (!byRoot.TryGetValue(r, out List<int> members)) byRoot[r] = members = new List<int>();
+                members.Add(i);
+            }
+
+            foreach (List<int> g in byRoot.Values) groupCache.Add(g); // each in marker order: the list's order
+            groupCache.Sort((x, y) => x[0].CompareTo(y[0]));
+            return groupCache;
+        }
+
+        /// <summary>Where a pin for these markers stands: the middle of their points.</summary>
+        private Vector2 GroupTip(ScreenTransform map, List<int> group)
+        {
+            if (group.Count == 1) return map.ToScreen(Markers[group[0]].X, Markers[group[0]].Z);
+            double x = 0, z = 0;
+            foreach (int i in group)
+            {
+                x += Markers[i].X;
+                z += Markers[i].Z;
+            }
+
+            return map.ToScreen(x / group.Count, z / group.Count);
+        }
+
         /// <summary>The numbers in 4d's pins, as labels over the drawing; they follow pan and zoom with the room names.</summary>
         private void PlaceMarkerNumbers()
         {
             bool ok = TryMapping(out ScreenTransform map);
             int used = 0;
-            for (int i = 0; ok && i < Markers.Count; i++)
+            List<List<int>> groups = ok ? Groups(map) : null;
+            for (int g = 0; ok && g < groups.Count; g++)
             {
-                if (Markers[i].Number <= 0) continue;
+                List<int> group = groups[g];
+                int i = group[0];
+                if (group.Count == 1 && Markers[i].Number <= 0) continue;
                 if (used == markerNumbers.Count)
                 {
                     var label = new Label { pickingMode = PickingMode.Ignore };
@@ -1304,8 +1422,10 @@ namespace IndoorNavigation.UI
                 }
 
                 Label number = markerNumbers[used++];
-                Vector2 centre = map.ToScreen(Markers[i].X, Markers[i].Z) + new Vector2(0, -NumberPinLift);
-                number.text = Markers[i].Number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                Vector2 centre = GroupTip(map, group) + new Vector2(0, -NumberPinLift);
+                number.text = group.Count > 1
+                    ? group.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) // several places: how many
+                    : Markers[i].Number.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 number.style.left = centre.x - NumberPinRadius;
                 number.style.top = centre.y - NumberPinRadius;
                 number.style.display = DisplayStyle.Flex;

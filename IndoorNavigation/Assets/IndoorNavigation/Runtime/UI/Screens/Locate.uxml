@@ -52,7 +52,7 @@
                     </ui:VisualElement>
                     <ui:VisualElement name="more-icon" class="more-icon" picking-mode="Ignore" />
                 </ui:Button>
-                <ui:VisualElement name="more-body" class="more-body">
+                <ui:VisualElement name="more-body" class="more-body animate-in">
                     <ui:VisualElement name="floor-row" class="row locate-floor-row">
                         <ui:Label name="floor-chosen" class="small locate-floor-chosen" />
                         <ui:VisualElement class="spacer" />

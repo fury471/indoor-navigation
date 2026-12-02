@@ -46,7 +46,27 @@ namespace IndoorNavigation.UI
             if (element == null) return;
             if (!visible && ContainsFocusedTextField(element))
                 DismissKeyboard(element);
+            bool wasHidden = element.style.display == DisplayStyle.None;
             element.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+            if (visible && wasHidden && (element.ClassListContains("overlay") || element.ClassListContains(AnimateInClass)))
+                PlayIn(element, RevealingClass);
+        }
+
+        /// <summary>Elements with this class fade and slide in when they appear (build 28).</summary>
+        public const string AnimateInClass = "animate-in";
+        public const string RevealingClass = "revealing";
+
+        /// <summary>
+        /// A short entrance (build 28): the element starts in its <paramref name="startClass"/> state
+        /// (transparent, a little lower) and the class is removed on the next frame, so the USS transition
+        /// runs once. Only opacity and translate animate: neither lays out the panel again, so the cost
+        /// is a few repaints, then nothing.
+        /// </summary>
+        public static void PlayIn(VisualElement element, string startClass)
+        {
+            if (element == null) return;
+            element.AddToClassList(startClass);
+            element.schedule.Execute(() => element.RemoveFromClassList(startClass)).StartingIn(20);
         }
 
         /// <summary>

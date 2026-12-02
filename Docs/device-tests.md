@@ -645,3 +645,50 @@ Changes in source:
   3. On `2`, tap an example (`Where can I get lunch?`) to jump straight to `3b`/`4`; go back, type `Where can I get lunch?` (`Search for “Where can I get lunch?”` card only, no duplicate bottom `Search`) and `pri` (`Places · go straight to route` above `Find matches for “pri”`); tap `Cancel` and confirm the keyboard closes.
   4. Navigate a multi-floor route lowering (`B`), raising (`A`), and opening `3D` (`D`): verify 6DoF tracking and AR occlusion work as before while phone temperature stays cool/warm rather than hot.
 
+## Build 28 — fields on the keyboard, shared pins, smaller chips, the RQ2 test list, power, package 1.7.1 (2 Dec 2026)
+
+Why: decision record 22, the freeze build. Fury's feedback on `final-009` (build 27):
+- the keyboard covers 3's "Add a detail" field;
+- the vault's cables and headsets pins overlap;
+- the chips should be smaller;
+- the on-device search is unfinished;
+- the phone gets warm.
+
+Changes:
+- **Fields ride on the keyboard** with the keyboard's own animation. This covers 3's detail row and the report sheet's note; the lists of 2 and V1 keep their last rows reachable.
+- **Short entrances:**
+  - screens fade in;
+  - overlays fade in while their sheet slides up;
+  - screen 1's fold and 3's question cards slide in.
+- **Places in one spot share a pin** with a count. Tapping it shows chips to swipe under the map.
+- **Chips** are 36 pt high instead of 44 pt.
+- **Developer panel:** "Run the RQ2 test list" runs 25 requests through the on-device model and the keyword search. It writes `rq2-test-<time>.csv` beside the session logs.
+- **The keyword banner** says why smart search did not answer.
+- **Power:**
+  - pose-only redraws at most 20 a second;
+  - 30 fps with the camera feed (rates in `RunConfig`);
+  - anchors read five times a second.
+- **Package 1.7.1** (local `StreamingAssets/IKDC`; 1.7.0 is backed up in `Library/ClaudeSync/ikdc-1.7.0/`):
+  - the vault's cables and headsets;
+  - Stairs S1 and the west stairs entered where Fury labelled them.
+
+Tests:
+- 445 core and EditMode tests pass offline: 4 new for the test list, 441 before.
+- One IKDC package test is updated for the stairs entries: Stairs S1's way up now walks across floor 2's landing.
+- The UI and adapter tests run in Unity.
+
+Build: pending (`final-010`).
+
+On the phone, check:
+1. **The detail field.** Search "I need to charge my phone", go back to 3 with Refine search, and tap "Add a detail". The field rises with the keyboard and stays just above it, and the bubble above stays visible. Close the keyboard: the field goes back down with it.
+2. **The report sheet.** Open a place's details, then Report wrong information, and tap the note. The sheet rises above the keyboard.
+3. **V1 and 2.** Type in the search fields. The last rows of the lists can still be scrolled into view above the keyboard.
+4. **Shared pins.** Open Browse the map on floor 1. The cables and headsets show one pin with "2". Tap it: two chips appear under the map. Swipe and tap one: its details show. On 4d (search "VR headset or cables"), the chips carry the cards' numbers.
+5. **Chips.** The chips on 2, 1 and the floor chips are visibly smaller and still easy to tap.
+6. **The RQ2 test list.**
+   - Developer panel → "Run the RQ2 test list". It takes a few minutes, and the panel shows "Running 7/25 model…".
+   - The summary has a line for the model and one for keywords.
+   - Copy the CSV from the Files app (On My iPhone → Indoor Navigation → SessionLogs).
+7. **Heat.** Walk a 5-minute route with the phone raised and lowered. It should stay warm at most, not hot. The 2D map's dot still moves smoothly.
+8. **Stairs routes.** From the VR lab, route to Stairs S1 on floor 3. The preview offers the stairs and the lift. The stairs route starts at Fury's floor 1 entry, and on floor 2 it walks round the landing to the next flight.
+
