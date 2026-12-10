@@ -80,6 +80,23 @@ namespace IndoorNavigation.Core.Search
         }
 
         /// <summary>
+        /// Build 34: keeps only the first <paramref name="count"/> places (after <see cref="Reorder"/>, the best
+        /// matches), so the model reads a shorter prompt. The others and their facts can no longer be suggested.
+        /// </summary>
+        public void KeepFirst(int count)
+        {
+            if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+            if (count >= places.Count) return;
+            foreach (Place dropped in places.Skip(count))
+            {
+                foreach (SearchFact fact in byPlace[dropped.Id]) byId.Remove(fact.Id);
+                byPlace.Remove(dropped.Id);
+            }
+
+            places.RemoveRange(count, places.Count - count);
+        }
+
+        /// <summary>
         /// Everything recorded about a place in words, for ranking: name, type, kind, keywords, facts
         /// and the names and keywords of the parent spaces it sits inside.
         /// </summary>

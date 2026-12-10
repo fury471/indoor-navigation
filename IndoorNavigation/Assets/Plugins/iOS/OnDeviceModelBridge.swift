@@ -60,6 +60,19 @@ private enum OnDeviceSearch {
     // otherwise, so no earlier search leaks into the next. Only touched on the main actor.
     static var ready: [String: LanguageModelSession] = [:]
 
+    // Build 34: each request's task, by request id, so C# can cancel one it no longer waits for. Before, a request
+    // that passed the 10 s limit kept generating: it heated the phone and held up the next request, which then
+    // timed out too (session logs of 10 Dec, 18:59-19:07). Cancelling the task stops the generation.
+    static var running: [Int32: Task<Void, Never>] = [:]
+
+    static func start(_ requestId: Int32, _ work: @escaping @MainActor () async -> Void) {
+        let task = Task { @MainActor in
+            await work()
+            running[requestId] = nil
+        }
+        running[requestId] = task
+    }
+
     static func session(for instructions: String) -> LanguageModelSession {
         if let s = ready.removeValue(forKey: instructions) {
             return s
@@ -116,21 +129,10 @@ private enum OnDeviceSearch {
                 schema: DynamicGenerationSchema(arrayOf: DynamicGenerationSchema(referenceTo: "FactId"), minimumElements: 1, maximumElements: 2),
                 isOptional: false),
         ])
-        // Build 33: when a question is allowed, the model first lists the entries that could fit and says whether
-        // they serve different needs, then decides. Properties are generated in the order they are declared, so this
-        // short reasoning comes before the decision instead of after it; without it the model nearly always suggested.
-        var properties: [DynamicGenerationSchema.Property] = [
+        // Build 34: build 33's "candidates" and "choice" are gone again. They made every answer longer, the model
+        // still did not ask, and the app now asks "an item or a room?" itself (Clarification).
+        let properties: [DynamicGenerationSchema.Property] = [
             DynamicGenerationSchema.Property(name: "need", description: "Two to five words for what the visitor needs", schema: text, isOptional: false),
-        ]
-        if allowQuestion {
-            properties.append(DynamicGenerationSchema.Property(name: "candidates", description: "Every entry in the list that could fit the request, best first",
-                schema: DynamicGenerationSchema(arrayOf: DynamicGenerationSchema(referenceTo: "PlaceId"), minimumElements: 0, maximumElements: 4),
-                isOptional: false))
-            properties.append(DynamicGenerationSchema.Property(name: "choice",
-                description: "Do the candidates serve different needs, so that the visitor's answer would change which is best? Name those needs in a few words, or write no",
-                schema: text, isOptional: false))
-        }
-        properties += [
             DynamicGenerationSchema.Property(name: "decision", description: "suggest, ask or none", schema: DynamicGenerationSchema(referenceTo: "Decision"), isOptional: false),
             DynamicGenerationSchema.Property(name: "question", description: "The one question when asking, else empty", schema: text, isOptional: false),
             DynamicGenerationSchema.Property(name: "questionReason", description: "Why the question matters, one line, else empty", schema: text, isOptional: false),
@@ -191,11 +193,13 @@ public func INModel_Respond(
 #if canImport(FoundationModels)
     if #available(iOS 26.0, *) {
         Task { @MainActor in
-            do {
-                let json = try await OnDeviceSearch.respond(instructions: instructionText, prompt: promptText, placeIds: places, factIds: facts, allowQuestion: ask)
-                json.withCString { callback(requestId, $0, nil) }
-            } catch {
-                "\(error)".withCString { callback(requestId, nil, $0) }
+            OnDeviceSearch.start(requestId) {
+                do {
+                    let json = try await OnDeviceSearch.respond(instructions: instructionText, prompt: promptText, placeIds: places, factIds: facts, allowQuestion: ask)
+                    json.withCString { callback(requestId, $0, nil) }
+                } catch {
+                    "\(error)".withCString { callback(requestId, nil, $0) }
+                }
             }
         }
         return
@@ -217,15 +221,29 @@ public func INModel_Read(
 #if canImport(FoundationModels)
     if #available(iOS 26.0, *) {
         Task { @MainActor in
-            do {
-                let json = try await OnDeviceSearch.read(instructions: instructionText, prompt: promptText)
-                json.withCString { callback(requestId, $0, nil) }
-            } catch {
-                "\(error)".withCString { callback(requestId, nil, $0) }
+            OnDeviceSearch.start(requestId) {
+                do {
+                    let json = try await OnDeviceSearch.read(instructions: instructionText, prompt: promptText)
+                    json.withCString { callback(requestId, $0, nil) }
+                } catch {
+                    "\(error)".withCString { callback(requestId, nil, $0) }
+                }
             }
         }
         return
     }
 #endif
     "the on-device model needs iOS 26".withCString { callback(requestId, nil, $0) }
+}
+
+// Build 34: stops a request C# no longer waits for (past the time limit, or a new search began).
+@_cdecl("INModel_Cancel")
+public func INModel_Cancel(_ requestId: Int32) {
+#if canImport(FoundationModels)
+    if #available(iOS 26.0, *) {
+        Task { @MainActor in
+            OnDeviceSearch.running.removeValue(forKey: requestId)?.cancel()
+        }
+    }
+#endif
 }

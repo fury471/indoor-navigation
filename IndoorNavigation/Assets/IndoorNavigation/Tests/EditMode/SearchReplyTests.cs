@@ -173,6 +173,22 @@ namespace IndoorNavigation.Core.Tests
         }
 
         [Test]
+        public void KeepFirst_DropsTheRestAndTheirFacts()
+        {
+            // Build 34: the shortlist the model reads.
+            var shortlist = new CatalogueFacts(venue);
+            int all = shortlist.Places.Count;
+            string kept = shortlist.Places[0].Id, dropped = shortlist.Places[all - 1].Id;
+            shortlist.KeepFirst(3);
+            Assert.AreEqual(3, shortlist.Places.Count);
+            Assert.IsTrue(shortlist.HasPlace(kept));
+            Assert.IsFalse(shortlist.HasPlace(dropped));
+            Assert.IsFalse(shortlist.FactIds().Any(f => f.StartsWith(dropped + "#", System.StringComparison.Ordinal)));
+            shortlist.KeepFirst(10);
+            Assert.AreEqual(3, shortlist.Places.Count, "Keeping more than there are changes nothing.");
+        }
+
+        [Test]
         public void ItemOrRoom_AsksWhenBothAnItemAndARoomFit()
         {
             // Build 33b: a printer (item) and the studio (room) both fit by their own names.

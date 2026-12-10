@@ -27,6 +27,9 @@ namespace IndoorNavigation.Adapters.Device
         [DllImport("__Internal")]
         private static extern void INModel_Read(int requestId, byte[] instructions, byte[] prompt, AnswerCallback callback);
 
+        [DllImport("__Internal")]
+        private static extern void INModel_Cancel(int requestId);
+
         private static readonly Dictionary<int, TaskCompletionSource<string>> Pending = new Dictionary<int, TaskCompletionSource<string>>();
         private static int nextRequest;
 
@@ -99,6 +102,25 @@ namespace IndoorNavigation.Adapters.Device
             return waiting.Task;
 #else
             return Task.FromException<string>(new InvalidOperationException("The on-device model runs only on the iPhone."));
+#endif
+        }
+
+        /// <summary>Build 34: stops every request still running, and fails its task as cancelled.</summary>
+        public void CancelPending()
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            var cancelled = new List<KeyValuePair<int, TaskCompletionSource<string>>>();
+            lock (Pending)
+            {
+                cancelled.AddRange(Pending);
+                Pending.Clear();
+            }
+
+            foreach (KeyValuePair<int, TaskCompletionSource<string>> request in cancelled)
+            {
+                INModel_Cancel(request.Key);
+                request.Value.TrySetCanceled();
+            }
 #endif
         }
 

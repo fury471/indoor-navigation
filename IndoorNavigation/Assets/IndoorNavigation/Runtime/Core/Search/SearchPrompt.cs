@@ -32,7 +32,7 @@ namespace IndoorNavigation.Core.Search
             + "The list has rooms and spaces, and specific equipment or items marked (item) that are kept in the building. "
             + "You only know the entries in the list, with their numbered facts. "
             + "Never invent a place, an item, a fact, an opening time or a direction.\n"
-            + "First list every entry that could fit (candidates), and say whether they serve different needs (choice). Then decide one of three things:\n"
+            + "Decide one of three things:\n"
             + "- suggest: one or more entries fit the visitor's request. Give up to three, best first. For each, cite the one or two fact IDs of that same entry that show why it fits.\n"
             + "- ask: when the candidates serve different needs (such as an item to borrow and a room to use, or different kinds of item) and the request does not already say which one the visitor wants. Do not ask when the candidates serve the same need. Write one short question, a one-line reason (for example: This building has both.), and two or three short answers, each with the entries it leads to.\n"
             + "- none: no entry fits. Then give up to two short things to search for instead that the list does have.\n"

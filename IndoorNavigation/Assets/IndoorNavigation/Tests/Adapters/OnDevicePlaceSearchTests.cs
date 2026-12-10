@@ -33,6 +33,8 @@ namespace IndoorNavigation.Adapters.Tests
             public bool Available => Ready;
             public string Status => Ready ? "available" : "unavailable: appleIntelligenceNotEnabled";
             public void Prewarm(string instructions) => Prewarmed.Add(instructions);
+            public int Cancels;
+            public void CancelPending() => Cancels++;
 
             public Task<string> ReadAsync(string instructions, string prompt)
             {
@@ -148,6 +150,18 @@ namespace IndoorNavigation.Adapters.Tests
             StringAssert.Contains("What the visitor needs: Charge a phone", model.LastPrompt);
             Assert.AreEqual("Charge a phone", answer.Need, "An empty need in the decision takes the reading's.");
             Assert.IsTrue(log.Any(l => l.StartsWith("model: read: ", StringComparison.Ordinal)));
+        }
+
+        [Test]
+        public void TheDecision_SeesAShortlist_AndEarlierRequestsAreCancelled()
+        {
+            // Build 34: with a reading, only the best-matching places go to the model (at least MinShortlist).
+            model.ReadingJson = "{\"need\":\"Charge a phone\",\"helps\":[\"charger\",\"USB cable\"]}";
+            model.Json = "{\"need\":\"\",\"decision\":\"suggest\",\"suggestions\":[{\"place\":\"cable-drawer\",\"facts\":[]}]}";
+            Ask("My phone is dead");
+            Assert.LessOrEqual(model.LastPlaceIds.Count, OnDevicePlaceSearch.MaxShortlist);
+            Assert.AreEqual("cable-drawer", model.LastPlaceIds[0]);
+            Assert.GreaterOrEqual(model.Cancels, 1, "A search first stops any request still running.");
         }
 
         [Test]

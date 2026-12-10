@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using IndoorNavigation.Core.Ports;
@@ -37,6 +38,12 @@ namespace IndoorNavigation.Adapters.Search
         /// before any place is shown to it (<see cref="RequestReading"/>).
         /// </summary>
         Task<string> ReadAsync(string instructions, string prompt);
+
+        /// <summary>
+        /// Build 34: stops every request still running. A request past the time limit otherwise keeps the model
+        /// busy, heats the phone and delays the next request.
+        /// </summary>
+        void CancelPending();
     }
 
     /// <summary>
@@ -63,6 +70,14 @@ namespace IndoorNavigation.Adapters.Search
 
         /// <summary>The first step's share of that time; a later reading is skipped.</summary>
         public const double ReadingSeconds = 3.5;
+
+        /// <summary>
+        /// Build 34: how many places the decision step sees, when the reading found some that share its words: those
+        /// places first, at least <see cref="MinShortlist"/> and at most <see cref="MaxShortlist"/>. All 27 places made a
+        /// prompt of about 1,250 tokens; answers took 6-10 s and passed the 10 s limit once the phone was warm.
+        /// </summary>
+        public const int MinShortlist = 8;
+        public const int MaxShortlist = 12;
 
         private readonly Func<VenuePackage> currentVenue;
         private readonly ILanguageModel model;
@@ -96,6 +111,8 @@ namespace IndoorNavigation.Adapters.Search
             if (venue == null) return await Keywords(request, cancel, "no building loaded");
             if (!model.Available) return await Keywords(request, cancel, model.Status);
 
+            model.CancelPending(); // an earlier search that is still running only delays this one
+            using CancellationTokenRegistration stop = cancel.Register(model.CancelPending);
             Task deadline = Task.Delay(TimeSpan.FromSeconds(TimeoutSeconds), cancel); // both steps share it
             RequestReading reading = await ReadRequest(request, cancel);
 
@@ -105,6 +122,13 @@ namespace IndoorNavigation.Adapters.Search
 
             IEnumerable<string> cues = reading != null && !reading.IsEmpty ? reading.Cues(request.Text) : new[] { request.Text ?? "" };
             facts.Reorder(PlaceRelevance.Order(facts.Places, facts.TextsOf, cues));
+            if (reading != null && !reading.IsEmpty)
+            {
+                HashSet<string> wanted = PlaceRelevance.Words(cues);
+                int matched = facts.Places.Count(p => PlaceRelevance.Score(PlaceRelevance.Words(facts.TextsOf(p)), wanted) > 0);
+                // Without a reading, or when nothing shares a word, every place stays: the right one may share none.
+                if (matched > 0) facts.KeepFirst(Math.Max(MinShortlist, Math.Min(matched, MaxShortlist)));
+            }
 
             bool allowQuestion = string.IsNullOrWhiteSpace(request.Answer) && !request.Widen;
             string instructions = SearchPrompt.Instructions(venue.Name);
@@ -113,7 +137,11 @@ namespace IndoorNavigation.Adapters.Search
 
             Task<string> answer = model.RespondAsync(instructions, prompt, new List<string>(facts.PlaceIds()), new List<string>(facts.FactIds()), allowQuestion);
             Task done = await Task.WhenAny(answer, deadline);
-            if (done != answer) return await Keywords(request, cancel, "no answer within " + TimeoutSeconds.ToString("F0") + " s");
+            if (done != answer)
+            {
+                model.CancelPending(); // stop the generation: it would keep the phone busy and warm
+                return await Keywords(request, cancel, "no answer within " + TimeoutSeconds.ToString("F0") + " s");
+            }
 
             string json;
             try
@@ -156,6 +184,7 @@ namespace IndoorNavigation.Adapters.Search
             cancel.ThrowIfCancellationRequested();
             if (done != read)
             {
+                model.CancelPending(); // the reading is skipped: stop it
                 log?.Invoke("model", "no reading within " + ReadingSeconds.ToString("F0") + " s");
                 return null;
             }
