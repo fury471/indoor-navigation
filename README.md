@@ -1,165 +1,195 @@
 # Indoor Navigation
 
-An iPhone app that guides people indoors, where GPS doesn't reach. A visitor picks a building, says what they need ("I need a charger"), answers a short clarifying question if the request is ambiguous, previews the route on a 2D plan or a 3D miniature, and follows it. With the phone raised they see AR guidance and a small 2D map; with the phone lowered they see the 2D map.
+An iPhone app that guides people through indoor spaces where GPS doesn't reach. Pick a building, describe what you need in plain language (like *"I need a charger"*), preview multi-floor routes on a 2D plan or 3D miniature, and follow turn-by-turn guidance that adapts to how you hold your phone.
 
-It is the project of the course MAMN41 (UX/XR) at Lund University, built in Unity for iOS. The demo uses three floors of the VR lab building (IKDC): on floor 1 the VR lab, the toilets, the lifts and stairs S1; on floor 2 the rooms, WCs and restaurant marked on its plan; on floor 3 rooms 308 and 310 by the printer. The work-in-progress seminar is on **5 Nov 2026**, the final seminar on **11 Dec**, and user tests start on **14 Dec**.
+Built in Unity for iOS as part of **MAMN41 (UX/XR)** at Lund University and demonstrated across three floors of IKDC (the VR Lab building).
 
-Owner: Fury (fury471). Licence: MIT.
+## Key Features
 
-## Status on 2 Dec 2026 (frozen for the user tests)
+- **Natural-language search:** Understands everyday requests on-device via Apple Foundation Models (reading the user's need, shortlisting matching places, and asking at most one clarifying question when ambiguous, e.g., item vs. room) with automatic keyword search fallback.
+- **2D & 3D route preview:** Compare up to three route options across floors (including step-free routes via *Avoid stairs*) on a blueprint-style 2D floor plan or an interactive 3D miniature.
+- **Tilt-aware navigation:** Raise the phone for live **AR path guidance** with LiDAR depth occlusion and a heading-up minimap; lower the phone for a full **2D floor plan**.
+- **Indoor positioning:** Relocalises using ARKit world maps and barometric floor detection, with quick manual fallbacks (pick a nearby door or tap your location on the map) whenever relocalisation is slow.
 
-| Part | State |
+---
+
+## Quick Start
+
+### For Users (iPhone)
+
+> **Requirements:** iPhone with **iOS 15.0+** (tested on iPhone 16 Pro; **iOS 26+** enables the on-device language model). Portrait orientation only.
+
+1. **Install the app:** Sideload `IndoorNavigation-unsigned.ipa` onto your iPhone using [Sideloadly](https://sideloadly.io/) (installing over an existing build keeps saved world maps and session logs).
+2. **Choose a building & locate yourself:** Select a building and wait briefly for ARKit positioning. If it takes too long, tap **Tell the app where I am** to pick a nearby door or mark your spot on the map.
+3. **Ask for what you need:** Search by place name or describe your need. Answer a short follow-up question if prompted, then compare routes in **2D** or **3D**.
+4. **Follow the route:**
+   - **Hold the phone up** for AR guidance on the camera view + minimap.
+   - **Lower the phone** for the 2D floor plan.
+   - *(Developer panel: triple-tap the top-left corner of the screen.)*
+
+### For Developers
+
+#### Prerequisites
+
+- **Unity `6000.3.24f1`** with **iOS Build Support** *(keep `com.unity.xr.arfoundation` and `com.unity.xr.arkit` pinned at `6.3.5`)*
+- **Windows with PowerShell** for `Tools/Package-Xcode.ps1` *(macOS works for Editor development)*
+- **Python 3.9+** *(optional, standard library only, for `Tools/scan-to-plan`)*
+
+#### Run in the Unity Editor
+
+1. Clone the repository and open the `IndoorNavigation/` folder in Unity Hub.
+2. Run all tests via **Window → General → Test Runner → EditMode → Run All** (~500 tests across `Core`, `Adapters`, and `UI`; the IKDC package tests are skipped automatically when local `StreamingAssets/IKDC/` data is absent).
+3. Open `IndoorNavigation/Assets/IndoorNavigation/Scenes/App.unity` and press **Play**.
+
+Even though `RunConfig.asset` is configured for real sensors on iPhone, `CompositionRoot` automatically falls back to placeholder adapters in the Editor (and loads `StreamingAssets/SamplePackage` when `StreamingAssets/IKDC` is absent), so you can drive the entire app from the keyboard:
+
+| Key | Action |
 |---|---|
-| Walking skeleton: ten visitor screens, the session statechart, route planner, sample two-floor package, developer panel | Done; device-tested 26 Oct |
-| Visitor screens against the October blueprint | Build 26 (`final-008`, decision 21) was tested on the iPhone on 1 Dec; build 27 refines keyboard dismissal across all inputs (`INUI_DismissKeyboard` + inline editing without Unity's floating input bar), unifies Screen 1's sheet into one unclipped scroll container with card-styled floor/door lists, standardises a 4-tier button/chip/input size system (`48 pt` actions and inputs, flush `.button-row` split buttons, `56 pt` list rows, `44 pt` back buttons (chips `36 pt` since build 28), `48×48 pt` map controls), redesigns Screen 2 / 2b so natural-language smart search and instant place-route matches never duplicate each other, and adds a mobile thermal/power budget (30 fps on 2D UI / LLM screens and 60 fps only during live camera or touch gestures, suspended 4K camera blit and LiDAR occlusion behind opaque screens while keeping 6DoF tracking alive, and two-layer cached `RouteView` rendering). Unity iOS re-export and iPhone check pending. See `Docs/blueprint-refinement.md` and `Docs/device-tests.md` |
-| Real phone attitude (raise for AR, lower for 2D) | Done; device-tested 26 Oct |
-| Real position from ARKit world maps, aligned to the plan by door corners (decision 7) | Works, but too slow and unreliable on its own (lab visit 1, builds 4–6) |
-| **Where are you?** when the map is slow: mark the door of the room you're in, or of the corridor door you're at (decision 11), or set your position on the map (decision 18); Fix position at any time | Doors named from the package (build 23); device test pending |
-| World-map library on the phone: name, test, continue and delete maps, name doors (developer only) | Builds 4–7 |
-| Live corner anchors while recording and after restoring a map | Build 11 device report: improved alignment, with about 25–30 cm remaining offset after a loop during active recording/Continue; cause not yet established |
-| Check left / Check right during recording and checkpoint testing | Updated 31 Oct export: final paused group has 56 samples at six corners, 14.96–23.87 cm residuals during a user-reported ~20 m walk. Independent building/plan accuracy remains unverified |
-| Pause → checkpoint test → Continue; recording cleanup | Updated log contains 82 paused checks in two checkpoint groups and reloads completing in 12.7, 4.5 and 7.7 s. No post/anchor separation at log precision. Full Unity execution and the remaining device checklist are pending |
-| Floor plan and miniature of the real building | Plans of floors 1–3 in local IKDC package 1.7.1: all of Fury's labels to 2 Dec (walls, doors, guard rails, the floor 3 printer, door names, the vault's cables and Meta Quest headsets, and where Stairs S1 and the west stairs are entered), with visitor-facing descriptions (authoring notes moved to `note`). `apply_labels_170.py` builds the next package from the labels page. Floor 1 is from the evacuation drawing (build 17), floor 2 from the room-booking screen, floor 3 from its evacuation plan. Two checks on site are open: where stairs S1 is entered on floors 2 and 3, and floor 2's lift fronts. See build 23 in `Docs/device-tests.md` |
-| Floor changes after a lift or the stairs | Build 21: the barometer notices the new floor and confirms it; screen E ("I'm on floor N") stays as the fallback (decision 16). Build 23 adds the E2 toast. Device test pending |
-| AR minimap and low-phone recovery | Tappable heading-up minimap and lost-position tips implemented. The uncertainty-based prompt and thresholds in decision 9 still need the low-phone walk |
-| Route options in the preview (decision 21) | Build 26: up to three routes (by each staircase or lift, the step-free one always, other ways by the penalty method), filtered by stretch and sharing. Tap a row or a line to choose; Avoid stairs removes the options with stairs. iPhone check pending |
-| RQ2: understanding the request with Apple's on-device model (decisions 20–21) | Build 25: the phone reports the model available (English and Swedish). Build 26: the search and screens 2b, 3b, 3, 4 and 4b, answers only from the catalogue's facts, one question at most, keyword search as the fallback with a banner. iPhone check pending |
-| Build 28, the freeze (decision 22) | Fields ride on the keyboard; short entrances for screens, sheets and cards; places in one spot share a pin with chips to choose; smaller chips; the RQ2 test list in the developer panel (model against keywords, CSV in the session logs); the keyword banner says why; pose-only redraws at most 20 a second and 30 fps with the camera feed. Tested on the iPhone as `final-010`: its entrances did not run, so build 29 replaces them |
-| Build 29, fixes after `final-010` (decision 23) | 4d's cards keep one size, and the chosen one is centred; the chips' number discs are fixed; motion that always runs, for screens, sheets, folds, presses and choices (Reduce Motion: fades only); a quiet 2D screen is drawn at 15 frames a second; maps are read in the background and the next one ahead, and a good match counts after 1 s. Tested on the iPhone as `final-011` |
-| Build 30, fixes after `final-011` (decision 24) | The model reads the request first (the need and what would help) and the places are ordered by that reading, with no example need to copy ("My phone is dead" should find the chargers); copy and paste in every text field; shared-pin chips start at the margin and no hint looks like a text box; the first fold grows smoothly; AR and map labels are sized by their text. Tested on the iPhone as `final-012` |
-| Build 31, fixes after `final-012` | Recorded items and equipment are marked `(item)` in the prompt, inherit ancestor spaces' recorded words during ranking, and preserve the item sought alongside its purpose without hardcoding domain terms; 3D miniature immediately deactivates cleared route meshes before on-demand rendering so only the chosen route shows from the first frame; padded multi-line labels (speech bubbles, AR capsules, locate notes) sit inside capsule containers so UI Toolkit never clips wrapped lines, and the miniature hint, need chip and edit menu adapt within screen bounds; strictly locked to Portrait across PlayerSettings, `Info.plist` and `CompositionRoot`; further thermal/power cuts (`ARSession.matchFrameRateRequested = false`, 32-bit SDR unlit URP without HDR/shadows, lazy model prewarm on search-field focus, 15 fps during model inference, pitch-gated wall-plane detection, skipped pose-only refreshes on non-pose screens). Unity iOS re-export and iPhone check pending (`final-013`) |
-| Venue service, study set-up | The venue service is future work (decision 20); the package download stays the on-device placeholder. The study kit (test plan, observation sheet, consent, questionnaire, interview guide) is open |
+| `W` | Toggle developer panel |
+| `F` / `L` | Position found / lost |
+| `↑` / `↓` | Raise phone (AR) / lower phone (2D map) |
+| `Q` / `S` / `X` | Simulate search: needs clarification / results / no match |
+| `N` / `G` | Advance route step / arrive |
+| `D` | Simulate download failure |
 
-`Docs/device-tests.md` has every device test, and `Docs/lab-visit-1.md` what we learnt in the lab.
+> **Tip:** Use **Tools → Indoor Navigation → Capture Screen Gallery** and **Open Screen Gallery** to render and inspect all UI screens across iPhone sizes (`Library/BlueprintReview`) without an iPhone build.
 
-## Getting started
+#### Build for iPhone (No Local Mac Required)
 
-You need:
-- Windows with PowerShell (the scripts are PowerShell; macOS works for the Editor but the build steps below assume Windows);
-- **Unity 6000.3.24f1** with iOS Build Support (don't upgrade the Editor or the packages: AR Foundation and the Apple ARKit XR Plug-in are pinned at 6.3.5);
-- Python 3.9 or newer for `Tools/scan-to-plan` (standard library only);
-- for device work: an iPhone with iOS 15 or newer (tested on an iPhone 16 Pro), Sideloadly, and write access to the GitHub repo to make releases and run the build workflow.
-
-Then:
-1. Clone the repo and open the folder `IndoorNavigation/` in Unity Hub. Let the packages resolve.
-2. **Window → General → Test Runner → EditMode → Run All.** Expect 493 tests (455 Core, 37 adapter and one UI integration test; the 22 IKDC package tests are skipped when `StreamingAssets/IKDC` is absent). The UI test temporarily enters Play mode to exercise the real screens at phone sizes and saves PNGs to `Library/BlueprintReview`. See `Docs/device-tests.md` for the latest verification.
-3. Open `Assets/IndoorNavigation/Scenes/App.unity` and press Play. In the Editor, position and phone attitude are placeholders that you drive from the keyboard (on screen 1, choose the floor, then **Tell the app where I am** works with sample doors):
-
-   | Key | Does |
-   |---|---|
-   | W | open or close the developer panel |
-   | F / L | position found / lost |
-   | ↑ / ↓ | raise / lower the phone |
-   | Q, S, X | a search that needs a question / has results / has no match |
-   | N, G | next route step / arrive |
-   | D | make the next download fail |
-
-   On the iPhone, the developer panel opens with a **triple tap in the top-left corner**.
-4. Read `Docs/walking-skeleton-guide.md` part A and B for how the scene is wired, and the decision records in `Docs/decisions/` for why.
-
-The Editor can't record or load world maps; that needs the iPhone. Everything in `Runtime/Core` runs and is tested without a phone.
-
-## Review the UI without an iPhone build
-
-- **Review screen layouts in bulk.** In Unity, choose **Tools → Indoor Navigation → Capture Screen Gallery**. This runs the UI capture test. When Unity returns to Edit Mode, choose **Tools → Indoor Navigation → Open Screen Gallery**. The gallery links to the captured states and shows the phone sizes side by side. Run capture again after editing the UI. The HTML and PNGs are local under `Library/BlueprintReview`.
-- **Try interactions live.** Open `App.unity`, choose **Window → General → Device Simulator**, select an iPhone, and press Play. Use the Game view for the keyboard shortcuts above. The developer panel also exposes the simulated controls.
-
-The gallery uses the bundled sample building and includes an IKDC column when the local IKDC package is installed. Real AR tracking, the camera feed, and iOS system UI still need an iPhone.
-
-## Building for the iPhone
-
-No local Mac is required: Unity exports an Xcode project on Windows, GitHub Actions builds an unsigned IPA on a macOS runner, and Sideloadly signs and installs it. The workflow defaults to `macos-26` (Apple Silicon) and builds with its newest Xcode, which must be 26 or newer because the on-device language model needs the iOS 26 SDK (build 25); `macos-26-intel` and the `macos-15` images remain selectable. See `Docs/ios-build-runners.md` for compatibility checks and switching a queued run.
-
-1. Unity → **File → Build Profiles → iOS → Build** into a new, empty folder outside the repo, for example `E:\IndoorNavigationBuilds\position-010\Xcode`. The iOS profile builds `App.unity` only.
-2. From the repo root:
+1. In Unity, open **File → Build Profiles → iOS → Build** and export `App.unity` to an empty folder outside the repo (e.g., `E:\IndoorNavigationBuilds\build-01\Xcode`).
+2. Package the export from the repo root *(the output file must be named `xcode-export.zip`)*:
    ```powershell
-   .\Tools\Package-Xcode.ps1 -ExportDirectory E:\IndoorNavigationBuilds\position-010\Xcode -ZipPath E:\IndoorNavigationBuilds\position-010\xcode-export.zip
+   .\Tools\Package-Xcode.ps1 -ExportDirectory E:\IndoorNavigationBuilds\build-01\Xcode -ZipPath E:\IndoorNavigationBuilds\build-01\xcode-export.zip
    ```
-   It checks the export, refuses to overwrite a ZIP and prints its SHA-256.
-   From build 21, first check that the export's `Info.plist` includes the Motion & Fitness and Camera usage descriptions (`ConfigureMotionUsage.cs` sets both and links `CoreMotion` and `AVFoundation`):
-   ```powershell
-   Select-String -LiteralPath E:\IndoorNavigationBuilds\position-010\Xcode\Info.plist -Pattern 'NS(Motion|Camera)UsageDescription' -Context 0,1
-   ```
-3. GitHub → Releases → new release with a new tag (`export-position-010`) on the commit you pushed, attach `xcode-export.zip`.
-4. GitHub → Actions → **iOS unsigned build** → Run workflow with `export_tag` = that tag, `build_runner` = `macos-26` and `xcode` left empty (the newest Xcode on the host). The first step stops with a clear message if that Xcode's iOS SDK lacks Foundation Models. Re-running an old run keeps its old workflow definition, so start a new run after pushing a workflow change.
-5. Download the `IndoorNavigation-unsigned.ipa` artifact (kept 3 days) and install it with Sideloadly over the old app, so the maps and logs on the phone stay.
-6. Record the test in `Docs/device-tests.md`: date, build tag, source commit, what passed, what didn't.
+3. Create a GitHub Release with a new tag (e.g., `export-01`) and attach `xcode-export.zip`.
+4. Run the **iOS unsigned build** workflow in GitHub Actions with `export_tag` set to that tag (`build_runner: macos-26`, `xcode` empty for the newest Xcode 26+ SDK), download the `unsigned-ipa-<run>` artifact (`IndoorNavigation-unsigned.ipa`), and install it with Sideloadly.
 
-The workflow builds the uploaded export, not the current source: a push alone changes nothing on the phone.
+See [`Docs/guides/ios-build-runners.md`](Docs/guides/ios-build-runners.md) for runner and SDK details.
 
-## How the code is organised
+---
 
-Ports and Adapters, with one composition root (decisions 1–3). Each folder under `IndoorNavigation/Assets/IndoorNavigation/Runtime/` is its own assembly, and the arrows are the only allowed references:
+## Architecture
 
+The codebase follows **Ports and Adapters (Hexagonal Architecture)** with a single **Composition Root** and **passive UI presenters** (ADRs [0001](Docs/decisions/0001-ports-and-adapters.md)–[0003](Docs/decisions/0003-composition-root.md)).
+
+### 1. Assembly Boundaries
+
+Each layer under `IndoorNavigation/Assets/IndoorNavigation/Runtime/` is its own Unity `.asmdef` assembly with strict one-way dependencies:
+
+```text
+  ┌────────────────────────────────────────────────────────┐
+  │                 IndoorNavigation.App                   │
+  │  CompositionRoot · RunConfig · DeveloperActions/Keys   │
+  │  MiniatureRenderer · MapRecordingActions               │
+  └──────────────┬──────────────────────────┬──────────────┘
+                 │                          │
+                 ▼                          ▼
+  ┌──────────────────────────┐  ┌──────────────────────────┐
+  │ IndoorNavigation.Adapters│  │   IndoorNavigation.UI    │
+  │ ARKit · Files · Sensors  │  │ ScreenHost · Presenters  │
+  │ On-Device LLM · Fakes    │  │ UXML · Tokens.uss        │
+  └──────────────┬───────────┘  └───────────┬──────────────┘
+                 │                          │
+                 └────────────┬─────────────┘
+                              ▼
+  ┌────────────────────────────────────────────────────────┐
+  │                 IndoorNavigation.Core                  │
+  │  Pure C# (noEngineReferences: true) — zero UnityEngine │
+  │  Session · Routing · Positioning · Search · Venue      │
+  │  Miniature · Ports                                     │
+  └────────────────────────────────────────────────────────┘
 ```
-Core      IndoorNavigation.Core       pure C#, no UnityEngine (session statechart, venue package,
-                                      route planner, positioning maths, the ports)
-Adapters  IndoorNavigation.Adapters → Core      AR Foundation, files, placeholders: one per port
-UI        IndoorNavigation.UI       → Core      UI Toolkit screens (UXML + one presenter each), panel W
-App       IndoorNavigation.App      → all       CompositionRoot, RunConfig, developer actions
-Tests/EditMode  IndoorNavigation.Core.Tests → Core
+
+- **`IndoorNavigation.Core`** has `noEngineReferences: true`, so all domain logic compiles and runs in fast, deterministic EditMode unit tests without a phone or scene.
+- **`IndoorNavigation.App`** (`CompositionRoot.cs`) is the *only* place that instantiates adapters, reads `RunConfig.asset`, plugs ports into `AppSession`, and registers screen presenters with `ScreenHost`.
+- **`Plugins/iOS/`** provides thin Swift / Objective-C++ bridges called by `Adapters` on iOS: `OnDeviceModelBridge.swift` (Apple Foundation Models), `RoomPlanBridge.swift` (RoomPlan), `IndoorNavigationAltimeter.mm` (CoreMotion barometer), and `IndoorNavigationBridge.mm` (iOS keyboard/UI helpers).
+- Legacy folders `Runtime/Diagnostics`, `Runtime/Platform`, and `Runtime/Presentation` belong to the earlier `ARBootstrap` and `LocalisationLab` reference scenes — keep new work in `Core`, `Adapters`, `UI`, and `App`.
+
+### 2. Ports & Adapters
+
+Every external capability enters `Core` through an interface in `Core/Ports/`:
+
+| Port (`Core/Ports/`) | Real iOS Adapter (`Adapters/`) | Editor / Placeholder (`Adapters/`) |
+|---|---|---|
+| `IPositionSource` | `AR/WorldMapPositionSource` (ARKit world maps + door-corner alignment) | `Placeholders/PlaceholderPositionSource` |
+| `IDeviceAttitude` | `AR/ArCameraAttitude` (AR camera pitch for raise/lower) | `Placeholders/PlaceholderDeviceAttitude` |
+| `IAltimeter` | `Device/IosAltimeter` (barometric floor changes via CoreMotion) | `null` in Editor |
+| `IPlaceSearch` | `Search/OnDevicePlaceSearch` (`Device/IosOnDeviceModel` + keyword fallback) | `Placeholders/PlaceholderPlaceSearch` (keyword search) |
+| `IVenueDirectory` | *Future venue service* (`RunConfig.venueData = Placeholder`) | `Placeholders/PlaceholderVenueDirectory` |
+| `IVenueRepository` | *Future venue service* (`RunConfig.venueData = Placeholder`) | `Placeholders/PlaceholderVenueRepository` (`StreamingAssets`) |
+| `ISessionLog` | `Data/JsonLinesSessionLog` (JSONL logs in `persistentDataPath`) | Same (echoes to Unity Console in Editor) |
+| `IClock` | `SystemClock` | `SystemClock` (faked in unit tests) |
+
+### 3. Session Statechart & UI Flow
+
+All user navigation flows through `SessionMachine` (9 states) owned by `AppSession`:
+
+```text
+ChoosingBuilding ──► GettingData ──► Locating ──► Asking ◄──► Clarifying
+                                                    │  ▲           │
+                                                    │  │           ▼
+                                                    │  └─── ChoosingPlace
+                                                    │              │
+                                                    ▼              ▼
+                                                  Previewing ──► Navigating ──► Arrived
 ```
 
-`RunConfig.asset` chooses real or placeholder adapters. The older folders `Diagnostics`, `Platform` and `Presentation` belong to the first experiments (the `ARBootstrap` and `LocalisationLab` scenes). They are kept as a reference lab: `LocalisationLab` is where world-map relocalisation first worked, and it is the comparison when the app's own recorder misbehaves. Don't add to them.
+- **State + ViewMode → Screen:** `AppSession` computes the active `ScreenCodes` value from its current `SessionState` and `ViewMode` (e.g., `Navigating` renders `NavigateAr`, `NavigateMap`, or `Miniature` depending on phone tilt and user toggle).
+- **Passive views:** `ScreenHost` listens to `AppSession.Changed` and shows exactly one `ScreenPresenter` at a time, plus shared overlays (toasts, keyboard avoidance, copy/paste edit menu). Individual screens never open or reference each other.
+- **Thermal & power management:** `CompositionRoot` + `IdleRenderPolicy` throttle 2D screens to 30 fps (15 fps when idle or during model inference), boost to 60 fps during touch gestures/animations, and suspend camera blit and LiDAR occlusion behind opaque screens while keeping 6DoF ARKit tracking alive.
 
-Where to look:
+### 4. Where to Make Common Changes
 
-| You want to … | Look at |
-|---|---|
-| Change what a screen shows | `UI/Screens/<Screen>.uxml` and its presenter; shared styles in `UI/Tokens.uss` |
-| Change the flow between screens | `Core/Session` (statechart, tests in `SessionMachineTests`) |
-| Change routing | `Core/Routing`, `Core/Venue/RouteGraph` |
-| Work on positioning | `Core/Positioning` (fit, coverage, recording rules) and `Adapters/AR` (ARKit) |
-| Change the building data | `Assets/StreamingAssets/SamplePackage` (format: decision 4) |
-| Turn scans into a plan and a miniature | `Tools/scan-to-plan` |
+| If you want to… | Start here | Tests |
+|---|---|---|
+| Add or edit a screen's layout or controls | `Runtime/UI/Screens/<Screen>.uxml`, `<Screen>Presenter.cs`, `Runtime/UI/Tokens.uss` | `Tests/UI/BlueprintUiTests.cs` + Screen Gallery |
+| Change screen transitions or session state | `Runtime/Core/Session/SessionMachine.cs`, `AppSession.cs` | `Tests/EditMode/SessionMachineTests.cs` |
+| Change route planning, alternatives, or guidance | `Runtime/Core/Routing/` (`RoutePlanner`, `RouteAlternatives`, `OffRouteMonitor`, `Manoeuvres`) | `Tests/EditMode/Route*Tests.cs` |
+| Tune natural-language search or clarification | `Runtime/Core/Search/` (`SearchPrompt`, `RequestReading`, `CatalogueFacts`, `Clarification`) & `Adapters/Search/OnDevicePlaceSearch.cs` | `Tests/EditMode/Search*Tests.cs`, `Tests/Adapters/OnDevicePlaceSearchTests.cs` |
+| Work on AR positioning, alignment, or floor detection | `Runtime/Core/Positioning/` & `Runtime/Adapters/AR/` | `Tests/EditMode/PlanAlignmentTests.cs`, `FloorChangeDetectorTests.cs`, etc. |
+| Change the 3D miniature | `Runtime/Core/Miniature/MiniatureBuilder.cs` & `Runtime/App/MiniatureRenderer.cs` | `Tests/EditMode/MiniatureBuilderTests.cs` |
+| Edit sample venue data | `Assets/StreamingAssets/SamplePackage/` (format in [ADR 0004](Docs/decisions/0004-venue-package-format.md)) | `Tests/EditMode/VenueValidatorTests.cs` |
+| Convert RoomPlan scans into 2D/3D plans | `Tools/scan-to-plan/` (`python -m unittest -v`) | `Tools/scan-to-plan/test_scan_to_plan.py` |
 
-## Documents
+### 5. Repository Layout
 
-| Document | What it is for |
-|---|---|
-| `Docs/blueprint-refinement.md` | **Current work:** the visitor screens against the blueprint, passes 1–3 (builds 18, 19 and 23), and what is left |
-| `Docs/walking-skeleton-guide.md` | Unity set-up of the App scene, the commit order of the skeleton, six lessons |
-| `Docs/real-position-guide.md` | The idea behind world maps and door-corner alignment (part A); parts C and D are history |
-| `Docs/build-15-guide.md` | blueprint-style 2D map with north-up/heading-up and view cone, the drawing as ground truth, the AR track with occlusion and line of sight, and starting from any floor-1 map |
-| `Docs/archive/build-14-guide.md` | Build 14: the floor-1 plan under the route, the 3D miniature and exploded view (screen D), and the floor-1 test |
-| `Docs/archive/build-7-guide.md` | Builds 7 to 10 (finding your position, arrows in AR) and the floor-by-floor lab visit 2 |
-| `Docs/archive/continue-corner-check.md` | **Current diagnostic task:** measure corner residuals while Continue updates the map; interpretation and criteria for deciding a correction |
-| `Docs/archive/recording-pause-and-cleanup.md` | Build 13: Pause saves and tests an unchanged checkpoint, Continue resumes, checkpoint button cleanup and startup fixes |
-| `Docs/archive/map-analysis-2026-10-31.md` | Analysis of the supplied iPhone logs/native map archives: measured residuals, workflow evidence, alignment gaps and next checks |
-| `Docs/archive/map-loop-analysis-2026-10-31.md` | Updated export: paused-checkpoint measurements and the user-reported ~20 m final-group walk; supersedes the initial analysis for current results |
-| `Docs/spatial-alignment-and-acceptance.md` | Proposed partial-WorldMap qualification and the common coordinate relationship between evacuation-derived geometry, the 2D plan and the 3D miniature |
-| `Docs/world-map-guide.md` | How to record, test, continue and delete world maps (builds 4–6) |
-| `Docs/lab-visit-1.md` | What happened in the lab on 29 Oct, the numbers, and what changed because of it |
-| `Docs/lab-visit-2.md` | Lab visit 2 (21 Nov): the floor 2 and 3 maps, how their plans were made and aligned, and package 1.5.0 |
-| `Docs/archive/localisation-experiment.md` | The localisation method and how it is measured |
-| `Docs/device-tests.md` | Every device test, newest last |
-| `Docs/decisions/` | Decision records 1–24 (context, decision, consequences, sources) |
-| `Tools/scan-to-plan/README.md` | The scan converter, its checks and its limits |
+```text
+.
+├── IndoorNavigation/                # Unity project (Unity 6000.3.24f1)
+│   └── Assets/
+│       ├── IndoorNavigation/
+│       │   ├── Runtime/             # Core, Adapters, UI, App (+ legacy lab scenes)
+│       │   ├── Editor/              # iOS build post-processors & Screen Gallery tool
+│       │   ├── Scenes/              # App.unity (+ ARBootstrap, LocalisationLab)
+│       │   ├── Resources/           # RouteRibbon.shader, RQ2 search benchmark list
+│       │   └── Tests/               # EditMode (Core), Adapters, and UI tests
+│       ├── Plugins/iOS/             # Native Swift / Objective-C++ bridges
+│       └── StreamingAssets/         # Bundled SamplePackage (local IKDC data is gitignored)
+├── Tools/
+│   ├── Package-Xcode.ps1            # Validates and zips Unity's Xcode export for CI
+│   └── scan-to-plan/                # Python tool converting RoomPlan scans to 2D/3D plans
+├── Docs/                            # Guides, testing logs, ADRs, poster, and archive
+└── .github/workflows/               # macOS CI workflow for unsigned iOS IPA builds
+```
 
-The architecture document, the UI blueprint (38 boards) and the reference log live outside the repo; ask Fury for access. Where they and the repo disagree about the code, the repo wins.
+### Contributing Guidelines
 
-`Docs/archive/` keeps guides and one-off analyses that later builds replaced. They are history: read them for why something was done, not for how the app works now.
+- Keep `IndoorNavigation.Core` free of `UnityEngine` references and add EditMode tests for new `Core` logic.
+- Always commit Unity `.meta` files alongside assets (rename/move assets inside Unity).
+- Keep private venue data (`StreamingAssets/IKDC/`, building scans, ARKit world maps, session logs, Xcode exports, and `.ipa` files) out of git.
+- Document significant architectural choices as a new ADR in [`Docs/decisions/`](Docs/decisions/).
 
-## Rules for working here
+---
 
-- **Data stays out of git.** World maps, session logs, scans, photos of the building, Xcode exports and IPAs live outside the repo (Fury keeps them under `E:\Lund\S3P1P2\MAMN41_UXXR\` and `E:\IndoorNavigationBuilds\`). Building scans show private spaces: share them only when needed, and don't upload them to cloud AI tools without checking the university's rules.
-- **No secrets in the app or the repo.** The LLM key will live in the venue service, never in a Unity build. No signing certificates or service keys in commits.
-- **Minimum iOS stays 15.0** (decision 6). Features that need newer iOS check availability.
-- **Stage explicit paths**, not `git add .`, and check `git diff --cached --stat` before committing. Unity often rewrites `ProjectSettings/ProjectSettings.asset` (`preloadedAssets`): leave it out unless you changed it on purpose.
-- **Commit `.meta` files** with their assets; let Unity create them first. Rename assets inside Unity.
-- **Commit messages** use `feat:`, `fix:`, `docs:`, `build:`, `chore:`, `test:`, with a scope where useful (`feat(position): …`). Don't rewrite published history.
-- **Cite what you use.** Every technique or number taken from a paper or Apple's documentation is cited where it is used (decision records, guides) and in the reference log.
-- **Keep names as they are:** British `Localisation`, `Docs/`, `Plugins/iOS/`, exact casing.
-- **New behaviour gets a test** when it is logic in `Core`; device behaviour gets a line in `device-tests.md`.
-- **Documentation is in English and changes with the code.** Keep the README status, affected guides, decision records and device-test log consistent. Distinguish implemented behaviour, proposed changes, user-reported results and verified test results; do not describe diagnostics as an accuracy fix.
-- A big choice (a format, a frame, a dependency) gets a decision record in `Docs/decisions/`.
+## Documentation
 
-## What is open
+Browse [`Docs/README.md`](Docs/README.md) for the full index:
 
-Short list; the architecture document has the full plan.
+- **Guides:** [`Docs/guides/`](Docs/guides/) — Unity scene setup, iOS build runners, world maps, spatial alignment, and UI refinement.
+- **Testing & Lab Notes:** [`Docs/testing/`](Docs/testing/) — iPhone device test log and IKDC lab visit reports.
+- **Architecture Decisions:** [`Docs/decisions/`](Docs/decisions/) — 24 ADRs explaining design and UX choices.
+- **Poster & Archive:** [`Docs/poster/`](Docs/poster/) and [`Docs/archive/`](Docs/archive/).
 
-1. Run the Continue corner-check comparison (`Docs/archive/continue-corner-check.md`): establish baseline/revisit residuals, then select and validate a correction for the remaining build-11 offset. Earlier build-10 checks in `Docs/archive/build-7-guide.md` part D remain relevant where not yet verified.
-2. Build 24 in Unity and on the iPhone (checklist in `Docs/device-tests.md`): the download state across restarts, screen 1's guide, bar and fold, 1b's Try again, "Turn around" after a reroute, the toasts above the sheet, 4d's numbered cards; then build 23's straight routes, instruction card and named doors again.
-3. On site: where stairs S1 is entered on floors 2 and 3, and whether floor 2's lift fronts really sit 0.5–0.8 m north of floors 1 and 3 (package 1.6.2, decision 18). The rest of the plan labels (other stairs, the remaining WCs), then package 1.6.x. Measure the floor-to-floor height (the barometer assumes 4 m).
-4. Measure the uncertainty-based "raise the phone" prompt (decision 9) and floor height along the ramp.
-5. The venue service, LLM search (RQ2), the measured localisation test (world map versus door fix), the study (tests from 14 Dec), report draft 2.
+## Licence
+
+[MIT](LICENSE) — Owner: Fury (`fury471`).
