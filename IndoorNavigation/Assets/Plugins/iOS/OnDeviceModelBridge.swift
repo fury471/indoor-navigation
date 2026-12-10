@@ -116,8 +116,21 @@ private enum OnDeviceSearch {
                 schema: DynamicGenerationSchema(arrayOf: DynamicGenerationSchema(referenceTo: "FactId"), minimumElements: 1, maximumElements: 2),
                 isOptional: false),
         ])
-        let reply = DynamicGenerationSchema(name: "SearchReply", description: "The answer to a visitor's request", properties: [
+        // Build 33: when a question is allowed, the model first lists the entries that could fit and says whether
+        // they serve different needs, then decides. Properties are generated in the order they are declared, so this
+        // short reasoning comes before the decision instead of after it; without it the model nearly always suggested.
+        var properties: [DynamicGenerationSchema.Property] = [
             DynamicGenerationSchema.Property(name: "need", description: "Two to five words for what the visitor needs", schema: text, isOptional: false),
+        ]
+        if allowQuestion {
+            properties.append(DynamicGenerationSchema.Property(name: "candidates", description: "Every entry in the list that could fit the request, best first",
+                schema: DynamicGenerationSchema(arrayOf: DynamicGenerationSchema(referenceTo: "PlaceId"), minimumElements: 0, maximumElements: 4),
+                isOptional: false))
+            properties.append(DynamicGenerationSchema.Property(name: "choice",
+                description: "Do the candidates serve different needs, so that the visitor's answer would change which is best? Name those needs in a few words, or write no",
+                schema: text, isOptional: false))
+        }
+        properties += [
             DynamicGenerationSchema.Property(name: "decision", description: "suggest, ask or none", schema: DynamicGenerationSchema(referenceTo: "Decision"), isOptional: false),
             DynamicGenerationSchema.Property(name: "question", description: "The one question when asking, else empty", schema: text, isOptional: false),
             DynamicGenerationSchema.Property(name: "questionReason", description: "Why the question matters, one line, else empty", schema: text, isOptional: false),
@@ -130,7 +143,8 @@ private enum OnDeviceSearch {
             DynamicGenerationSchema.Property(name: "tryInstead", description: "Up to two other short searches when nothing fits",
                 schema: DynamicGenerationSchema(arrayOf: text, minimumElements: 0, maximumElements: 2),
                 isOptional: false),
-        ])
+        ]
+        let reply = DynamicGenerationSchema(name: "SearchReply", description: "The answer to a visitor's request", properties: properties)
         return try GenerationSchema(root: reply, dependencies: [place, fact, decision, option, pick])
     }
 

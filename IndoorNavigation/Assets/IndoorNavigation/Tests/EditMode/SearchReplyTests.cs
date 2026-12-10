@@ -167,6 +167,9 @@ namespace IndoorNavigation.Core.Tests
             StringAssert.Contains("cable-drawer: Cable drawer", prompt);
             StringAssert.Contains("  cable-drawer#1 USB-C and Lightning cables to borrow", prompt);
             StringAssert.Contains("Never invent a place", SearchPrompt.Instructions("IKDC"));
+            // Build 33: the model weighs the candidates' needs before deciding, and asks when they differ.
+            StringAssert.Contains("serve different needs", SearchPrompt.Instructions("IKDC"));
+            StringAssert.Contains("Do not ask when the candidates serve the same need", SearchPrompt.Instructions("IKDC"));
         }
 
         [Test]
