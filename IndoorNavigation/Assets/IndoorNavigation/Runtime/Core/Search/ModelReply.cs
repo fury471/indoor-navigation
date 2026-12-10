@@ -43,6 +43,9 @@ namespace IndoorNavigation.Core.Search
         public List<ModelPick> Suggestions = new List<ModelPick>();
         public List<string> TryInstead = new List<string>();
 
+        /// <summary>Build 33: the places the model said could fit, before it decided (only when a question was allowed).</summary>
+        public List<string> Candidates = new List<string>();
+
         /// <summary>
         /// The answer the screens show:
         /// - suggestions keep only catalogue places, each once, with only its own cited facts (the

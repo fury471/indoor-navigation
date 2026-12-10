@@ -173,6 +173,44 @@ namespace IndoorNavigation.Core.Tests
         }
 
         [Test]
+        public void ItemOrRoom_AsksWhenBothAnItemAndARoomFit()
+        {
+            // Build 33b: a printer (item) and the studio (room) both fit by their own names.
+            SearchAnswer found = SearchAnswer.Found(new[] { new Suggestion("printer", null) }, "print a poster");
+            SearchAnswer asked = Clarification.ItemOrRoom(found, new[] { "printer" }, facts, new[] { "print a poster", "printer", "studio" });
+            Assert.IsNotNull(asked);
+            Assert.AreEqual(SearchAnswerKind.Question, asked.Kind);
+            Assert.AreEqual(Clarification.Question, asked.Text);
+            Assert.AreEqual(2, asked.Options.Count);
+            CollectionAssert.Contains(asked.OptionPlaces[0], "printer");
+            CollectionAssert.Contains(asked.OptionPlaces[1], "studio");
+            Assert.AreEqual("print a poster", asked.Need);
+        }
+
+        [Test]
+        public void ItemOrRoom_KeepsTheSuggestions_WhenOnlyOneKindFits()
+        {
+            SearchAnswer cable = SearchAnswer.Found(new[] { new Suggestion("cable-drawer", null) }, "borrow a cable");
+            Assert.IsNull(Clarification.ItemOrRoom(cable, new[] { "cable-drawer" }, facts, new[] { "borrow a cable", "cable drawer" }), "Only an item fits.");
+            SearchAnswer workshop = SearchAnswer.Found(new[] { new Suggestion("workshop", null) }, "go to the workshop");
+            Assert.IsNull(Clarification.ItemOrRoom(workshop, new[] { "workshop" }, facts, new[] { "go to the workshop" }), "Only a room fits.");
+        }
+
+        [Test]
+        public void ItemOrRoom_IgnoresWhatAnItemOnlyInheritsFromItsRoom()
+        {
+            // The cable drawer sits in Lab 2, but a request for "lab" must not make it an item that fits.
+            SearchAnswer lab = SearchAnswer.Found(new[] { new Suggestion("lab-2", null) }, "a lab");
+            Assert.IsNull(Clarification.ItemOrRoom(lab, null, facts, new[] { "lab" }));
+        }
+
+        [Test]
+        public void ItemOrRoom_NeverReplacesAQuestionOrNoMatch()
+        {
+            Assert.IsNull(Clarification.ItemOrRoom(SearchAnswer.NoMatch(NoMatch), null, facts, new[] { "printer", "studio" }));
+        }
+
+        [Test]
         public void KeywordFallback_IsMarked_ForTheBanner()
         {
             SearchAnswer found = SearchAnswer.Found(new[] { new Suggestion("printer", "Floor 1") }, "Print");

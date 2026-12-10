@@ -129,7 +129,13 @@ namespace IndoorNavigation.Adapters.Search
             if (reply == null) return await Keywords(request, cancel, "unreadable answer");
             log?.Invoke("model", "answer: " + json);
             if (string.IsNullOrWhiteSpace(reply.Need) && reading != null) reply.Need = reading.Need;
-            return reply.ToAnswer(facts, allowQuestion, SearchPrompt.NoMatchText(reply.Need));
+            SearchAnswer result = reply.ToAnswer(facts, allowQuestion, SearchPrompt.NoMatchText(reply.Need));
+            if (!allowQuestion) return result;
+            // Build 33b: the small model rarely asks by itself; ask whether an item or a room is wanted when both fit.
+            SearchAnswer question = Clarification.ItemOrRoom(result, reply.Candidates, facts, cues);
+            if (question == null) return result;
+            log?.Invoke("model", "asked back: an item and a room both fit (" + string.Join(" | ", question.Options) + ")");
+            return question;
         }
 
         /// <summary>The first step: the model's reading of the request, or null when it fails or is late.</summary>
@@ -216,6 +222,7 @@ namespace IndoorNavigation.Adapters.Search
             foreach (PickDto p in dto.suggestions ?? Array.Empty<PickDto>())
                 reply.Suggestions.Add(new ModelPick { Place = p?.place, Facts = new List<string>(p?.facts ?? Array.Empty<string>()) });
             reply.TryInstead.AddRange(dto.tryInstead ?? Array.Empty<string>());
+            reply.Candidates.AddRange(dto.candidates ?? Array.Empty<string>());
             return reply;
         }
 
@@ -236,6 +243,7 @@ namespace IndoorNavigation.Adapters.Search
             public string decision;
             public string question;
             public string questionReason;
+            public string[] candidates;
             public OptionDto[] options;
             public PickDto[] suggestions;
             public string[] tryInstead;
